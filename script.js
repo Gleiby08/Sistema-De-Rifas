@@ -1,0 +1,1883 @@
+// Sistema de Rifas - JavaScript
+class RaffleSystem {
+    constructor() {
+        this.raffles = this.loadRaffles();
+        this.settings = this.loadSettings();
+        this.currentRaffle = null;
+        this.editingRaffleId = null;
+        this.deletingRaffleId = null;
+        this.resettingRaffleId = null;
+        this.isAuthenticated = false; // Controla si el usuario ya ingresó el PIN
+        this.countdownInterval = null; // Para el temporizador de cuenta regresiva
+        this.pendingParticipant = null; // Guarda los datos del participante antes de confirmar el pago
+        this.pendingSection = null; // Guarda la sección a la que se quiere acceder
+        this.pendingAction = null; // Guarda una acción a ejecutar después de la autenticación
+        this.init();
+    }
+
+    init() {
+        this.setupEventListeners();
+        this.applySettings();
+        this.updateDashboard();
+        this.updateRaffleSelectors();
+        this.fetchDollarPrice(); // Obtener precio del dólar al iniciar
+        this.populatePaymentMethodSelector(); // Cargar métodos de pago al inicio
+    }
+
+    // Almacenamiento Local
+    saveRaffles() {
+        localStorage.setItem('raffles', JSON.stringify(this.raffles));
+    }
+
+    loadRaffles() {
+        const saved = localStorage.getItem('raffles');
+        return saved ? JSON.parse(saved) : [];
+    }
+
+    saveSettings() {
+        localStorage.setItem('raffleSettings', JSON.stringify(this.settings));
+    }
+
+    loadSettings() {
+        const saved = localStorage.getItem('raffleSettings');
+        const defaults = { primaryColor: '#8B5CF6', theme: 'light', pin: null, paymentMethods: ['Pago Móvil'], manualDollarPrice: null };
+        const settings = saved ? JSON.parse(saved) : defaults;
+        // Asegurar que el tema exista en configuraciones antiguas
+        return { ...defaults, ...settings };
+    }
+
+    // Event Listeners
+    setupEventListeners() {
+        const that = this;
+
+        // Navegación
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                // Reproducir sonido de clic
+                const clickSound = document.getElementById('click-sound');
+                if (clickSound) {
+                    clickSound.currentTime = 0; // Reiniciar el sonido por si se hace clic rápido
+                    clickSound.play().catch(error => console.error("Error al reproducir el sonido de clic:", error));
+                }
+
+                const section = e.currentTarget.dataset.section;
+                if (section) {
+                    that.handleSectionSwitch(section);
+                }
+             });
+        });
+
+        // Formulario de crear rifa
+        document.getElementById('raffle-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            this.createRaffle(e.target.querySelector('button[type="submit"]'));
+        });
+
+        // Botón para agregar premio en el formulario de creación
+        document.getElementById('add-prize-btn').addEventListener('click', () => {
+            this.addPrizeField();
+        });
+
+        // Selector de rifa en participantes
+        document.getElementById('select-raffle').addEventListener('change', (e) => {
+            this.loadParticipants(e.target.value);
+        });
+
+        // Formulario de participante
+        document.getElementById('participant-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            this.addParticipant(e.target.querySelector('button[type="submit"]'));
+        });
+
+        // Selector de rifa en sorteo
+        document.getElementById('draw-raffle-select').addEventListener('change', (e) => {
+            this.loadDrawInterface(e.target.value);
+        });
+
+        // Delegación de evento para el botón de sorteo
+        document.getElementById('draw').addEventListener('click', (e) => {
+            if (e.target.id === 'start-draw' || e.target.closest('#start-draw')) {
+                e.preventDefault();
+                this.performDraw();
+            }
+        });
+
+        // Botón para copiar número de pago móvil
+        document.getElementById('copy-payment-phone-btn').addEventListener('click', (e) => {
+            this.copyPaymentInfo(e.currentTarget);
+        });
+
+        // Delegación de evento para el botón de reinicio
+        document.getElementById('draw').addEventListener('click', (e) => {
+            if (e.target.id === 'reset-raffle-btn' || e.target.closest('#reset-raffle-btn')) {
+                this.openResetModal();
+            }
+        });
+
+        // Cálculo automático del monto
+        document.getElementById('number-quantity').addEventListener('input', () => {
+            this.calculateAmount();
+        });
+
+        // Clic en rifa reciente del dashboard
+        document.getElementById('recent-raffles-list').addEventListener('click', (e) => {
+        const raffleItem = e.target.closest('.raffle-card[data-raffle-id]');
+            if (!raffleItem) return;
+
+            const raffleId = raffleItem.dataset.raffleId;
+
+            if (e.target.closest('.edit-raffle-btn')) {
+                this.handleProtectedAction(() => this.openEditModal(raffleId));
+            } else if (e.target.closest('.delete-raffle-btn')) {
+                this.handleProtectedAction(() => this.openDeleteModal(raffleId));
+            } else {
+                this.goToRaffleParticipants(raffleId);
+            }
+        });
+
+        // Búsqueda de participantes
+        document.getElementById('participant-search').addEventListener('input', (e) => {
+            this.filterParticipants(e.target.value);
+        });
+
+        // Botón de exportar a PDF
+        document.getElementById('export-pdf-btn').addEventListener('click', () => {
+            this.handleProtectedAction(() => this.exportParticipantsToPDF());
+        });
+
+        // Configuración de color
+        const colorPicker = document.getElementById('primary-color-picker');
+        colorPicker.addEventListener('input', (e) => this.updateColor(e.target.value));
+        colorPicker.addEventListener('change', (e) => this.saveColor(e.target.value));
+
+        document.querySelectorAll('.color-preset').forEach(preset => {
+            preset.addEventListener('click', (e) => {
+                const color = e.target.dataset.color;
+                this.updateColor(color);
+                this.saveColor(color);
+            });
+        });
+
+        // Interruptor de tema
+        document.getElementById('theme-toggle').addEventListener('change', (e) => {
+            const theme = e.target.checked ? 'dark' : 'light';
+            this.saveTheme(theme);
+        });
+
+        // Configuración de PIN
+        document.getElementById('save-pin-btn').addEventListener('click', (e) => this.savePin(e.currentTarget));
+        document.getElementById('remove-pin-btn').addEventListener('click', (e) => this.removePin(e.currentTarget));
+
+        // Configuración de Métodos de Pago
+        document.getElementById('add-payment-method-btn').addEventListener('click', () => this.addPaymentMethodField());
+        document.getElementById('save-payment-methods-btn').addEventListener('click', (e) => this.savePaymentMethods(e.currentTarget));
+
+        // Historial de Pagos
+        const historySearch = document.getElementById('history-search');
+        const historyStatusFilter = document.getElementById('history-status-filter');
+        historySearch.addEventListener('input', () => this.renderPaymentHistory());
+        historyStatusFilter.addEventListener('change', () => this.renderPaymentHistory());
+
+        // Modal de PIN
+        document.getElementById('pin-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            this.checkPin();
+        });
+        document.getElementById('cancel-pin-btn').addEventListener('click', () => this.closeCurrentModal());
+
+        // Modal de edición
+        document.getElementById('close-modal-btn').addEventListener('click', () => this.closeEditModal());
+        document.getElementById('edit-raffle-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            this.updateRaffle(e.target.querySelector('button[type="submit"]'));
+        });
+
+        // Overlay para cerrar modales
+        document.getElementById('modal-overlay').addEventListener('click', () => this.closeCurrentModal());
+
+        // Botón para agregar premio en el formulario de edición
+        document.getElementById('edit-add-prize-btn').addEventListener('click', () => {
+            this.addPrizeField(null, 'edit-prizes-container');
+        });
+
+        // Modal de eliminación
+        document.getElementById('cancel-delete-btn').addEventListener('click', () => this.closeCurrentModal());
+        document.getElementById('confirm-delete-btn').addEventListener('click', () => this.deleteRaffle());
+
+        // Modal de reinicio
+        document.getElementById('cancel-reset-btn').addEventListener('click', () => this.closeCurrentModal());
+        document.getElementById('confirm-reset-btn').addEventListener('click', () => this.confirmResetRaffle());
+
+        // Modal de confirmación de pago
+        document.getElementById('close-payment-modal-btn').addEventListener('click', () => this.closeCurrentModal());
+        document.getElementById('register-pending-btn').addEventListener('click', () => this.saveParticipant('pending'));
+        document.getElementById('confirm-payment-btn').addEventListener('click', () => this.saveParticipant('paid'));
+
+        // Delegación de evento para cambiar estado de participante
+        document.getElementById('participants-content').addEventListener('click', (e) => {
+            const toggleBtn = e.target.closest('.btn-toggle-status');
+            if (toggleBtn) {
+                const participantId = toggleBtn.closest('.participant-item').dataset.participantId;
+                this.toggleParticipantStatus(participantId);
+                return; // Evitar que se disparen otros eventos
+            }
+
+            const editBtn = e.target.closest('.btn-edit-participant');
+            if (editBtn) {
+                const participantId = editBtn.closest('.participant-item').dataset.participantId;
+                this.openEditParticipantModal(participantId);
+            }
+        });
+
+        // Modal de edición de participante
+        document.getElementById('close-edit-participant-modal-btn').addEventListener('click', () => this.closeCurrentModal());
+        document.getElementById('edit-participant-form').addEventListener('submit', (e) => this.updateParticipant(e));
+
+        // Edición manual del dólar
+        document.getElementById('edit-dollar-btn').addEventListener('click', () => this.handleProtectedAction(() => this.toggleDollarEdit(true)));
+        document.getElementById('cancel-dollar-edit-btn').addEventListener('click', () => this.toggleDollarEdit(false));
+        document.getElementById('save-dollar-price-btn').addEventListener('click', () => {
+            const newPrice = document.getElementById('manual-dollar-input').value;
+            this.saveManualDollarPrice(newPrice);
+        });
+
+        // Botón de Soporte WhatsApp
+        document.getElementById('support-btn').addEventListener('click', () => this.openSupportChat());
+    }
+
+    // Navegación
+    handleSectionSwitch(sectionId) {
+        const protectedSections = ['create-raffle', 'draw', 'settings', 'payment-history'];
+        
+        // Si la sección no está protegida o no hay PIN configurado, cambiar directamente.
+        if (!protectedSections.includes(sectionId) || !this.settings.pin) {
+            this.switchSection(sectionId); // Permitir acceso a secciones no protegidas como 'dashboard'
+            return;
+        }
+
+        // Si la sección está protegida y hay un PIN, pedirlo siempre.
+        this.pendingSection = sectionId;
+        this.openPinModal();
+    }
+
+    handleProtectedAction(action) {
+        // Si no hay PIN configurado, ejecutar la acción directamente
+        if (!this.settings.pin) {
+            action();
+            return;
+        }
+
+        // Si no, guardar la acción y pedir el PIN
+        this.pendingAction = action;
+        this.openPinModal();
+    }
+
+
+    switchSection(sectionId) {
+        const mainContainer = document.getElementById('main-container');
+
+        // Remover clase active de todas las secciones y botones
+        document.querySelectorAll('.section').forEach(section => {
+            section.classList.remove('active');
+        });
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // Activar sección y botón seleccionados
+        document.getElementById(sectionId).classList.add('active');
+        document.querySelector(`[data-section="${sectionId}"]`).classList.add('active');
+
+        // Lógica para el ancho completo del dashboard
+        if (sectionId === 'dashboard') {
+            mainContainer.classList.add('full-width');
+        } else {
+            mainContainer.classList.remove('full-width');
+        }
+
+        // Actualizar datos según la sección
+        if (sectionId === 'dashboard') {
+            this.updateDashboard();
+        } else if (sectionId === 'participants') {
+            this.updateRaffleSelectors();
+        } else if (sectionId === 'draw') {
+            this.updateRaffleSelectors();
+        } else if (sectionId === 'payment-history') {
+            this.renderPaymentHistory();
+        } else if (sectionId === 'settings') {
+            this.loadSettingsInterface();
+        }
+    }
+
+    // Crear Rifa
+    createRaffle(submitButton) {
+        const name = document.getElementById('raffle-name').value;
+        const ticketPrice = parseFloat(document.getElementById('ticket-price').value) || 0;
+        const maxNumbers = parseInt(document.getElementById('max-numbers').value) || 100;
+        const drawDate = document.getElementById('draw-date').value;
+
+        if (!name.trim()) {
+            this.showToast('El nombre de la rifa es obligatorio', 'error');
+            return;
+        }
+
+        // Recolectar premios
+        const prizes = [];
+        const prizeElements = document.querySelectorAll('#prizes-container .prize-item');
+        if (prizeElements.length === 0) {
+            this.showToast('Debes agregar al menos un premio', 'error');
+            return;
+        }
+
+        prizeElements.forEach(item => {
+            const description = item.querySelector('textarea').value;
+            const imageInput = item.querySelector('input[type="file"]');
+            prizes.push({
+                description: description,
+                imageFile: imageInput.files[0] || null
+            });
+        });
+
+        if (maxNumbers < 1 || maxNumbers > 10000) {
+            this.showToast('El número máximo debe estar entre 1 y 10,000', 'error');
+            return;
+        }
+
+        // Usamos promesas para manejar la carga asíncrona de imágenes
+        const imagePromises = prizes.map(prize => {
+            return new Promise((resolve) => {
+                if (!prize.imageFile) {
+                    resolve({ description: prize.description, image: null });
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    resolve({ description: prize.description, image: e.target.result });
+                };
+                reader.readAsDataURL(prize.imageFile);
+            });
+        });
+
+        this.showLoading(submitButton);
+
+        Promise.all(imagePromises).then(resolvedPrizes => {
+            const formData = {
+                id: Date.now().toString(),
+                name: name,
+                prizes: resolvedPrizes, // Array de premios
+                ticketPrice: ticketPrice,
+                maxNumbers: maxNumbers,
+                drawDate: drawDate,
+                participants: [],
+                soldNumbers: [],
+                isCompleted: false,
+                winners: [], // Array para múltiples ganadores
+                createdAt: new Date().toISOString()
+            };
+
+            this.raffles.push(formData);
+            this.saveRaffles();
+            this.updateDashboard();
+            this.updateRaffleSelectors();
+            this.clearRaffleForm();
+            this.showToast('Rifa creada exitosamente', 'success');
+        }).finally(() => {
+            this.hideLoading(submitButton);
+        });
+    }
+
+    // Añade un campo de premio al formulario
+    addPrizeField(prize = null, containerId = 'prizes-container') {
+        const container = document.getElementById(containerId);
+        const prizeItem = document.createElement('div');
+        prizeItem.className = 'prize-item form-group';
+
+        const prizeId = `prize-img-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+        prizeItem.innerHTML = `
+            <div class="prize-item-content">
+                <label>Descripción del Premio</label>
+                <textarea placeholder="Ej: Un televisor 4K">${prize ? prize.description : ''}</textarea>
+            </div>
+            <div class="prize-image-upload">
+                <input type="file" id="${prizeId}" class="prize-image-input" accept="image/*">
+                <label for="${prizeId}" class="prize-image-label">
+                    <div class="prize-image-preview">
+                        ${prize && prize.image ? `<img src="${prize.image}" alt="Vista previa">` : '<i class="fas fa-image"></i>'}
+                    </div>
+                    <span class="prize-image-text">${prize && prize.image ? 'Cambiar imagen' : 'Añadir imagen'}</span>
+                </label>
+            </div>
+            <button type="button" class="btn-remove-prize" title="Eliminar este premio"><i class="fas fa-trash-alt"></i></button>
+        `;
+
+        prizeItem.querySelector('.btn-remove-prize').addEventListener('click', () => {
+            prizeItem.remove();
+        });
+
+        // Lógica para la vista previa de la imagen
+        const imageInput = prizeItem.querySelector('.prize-image-input');
+        const previewContainer = prizeItem.querySelector('.prize-image-preview');
+        const previewText = prizeItem.querySelector('.prize-image-text');
+
+        imageInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    previewContainer.innerHTML = `<img src="${event.target.result}" alt="Vista previa">`;
+                    previewText.textContent = 'Cambiar imagen';
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        container.appendChild(prizeItem);
+    }
+
+    clearRaffleForm() {
+        document.getElementById('raffle-form').reset();
+        document.getElementById('prizes-container').innerHTML = '';
+    }
+
+    // Dashboard
+    updateDashboard() {
+        const activeRaffles = this.raffles.filter(r => !r.isCompleted).length;
+        const totalParticipants = this.raffles.reduce((sum, r) => sum + r.participants.length, 0);
+        const completedRaffles = this.raffles.filter(r => r.isCompleted).length;
+
+        document.getElementById('active-raffles').textContent = activeRaffles;
+        document.getElementById('total-participants').textContent = totalParticipants;
+        document.getElementById('completed-raffles').textContent = completedRaffles;
+
+        this.updateRecentRaffles();
+        this.displayLatestWinner();
+    }
+
+    async fetchDollarPrice() {
+        const dollarPriceEl = document.getElementById('dollar-price-display');
+        dollarPriceEl.textContent = 'Cargando...';
+
+        // Si hay un precio manual, lo usamos y no consultamos la API
+        if (this.settings.manualDollarPrice) {
+            dollarPriceEl.textContent = `Bs. ${this.settings.manualDollarPrice}`;
+            return;
+        }
+
+        // Si no hay precio manual, intentamos obtenerlo de la API
+        try {
+            const response = await fetch('https://pydolarvenezuela-api.vercel.app/api/v1/dollar');
+            if (!response.ok) throw new Error('Respuesta de red no fue OK');
+            const data = await response.json();
+            const parallelPrice = data.monitors?.enparalelovzla?.price;
+
+            if (parallelPrice) dollarPriceEl.textContent = `Bs. ${parallelPrice}`;
+            else dollarPriceEl.textContent = 'No disponible';
+
+        } catch (error) {
+            console.error('Error al obtener el precio del dólar:', error);
+            dollarPriceEl.textContent = 'Error';
+        }
+    }
+
+    toggleDollarEdit(showEdit) {
+        document.getElementById('dollar-price-display').style.display = showEdit ? 'none' : 'block';
+        document.getElementById('edit-dollar-btn').style.display = showEdit ? 'none' : 'flex';
+        document.getElementById('dollar-price-edit').style.display = showEdit ? 'flex' : 'none';
+
+        if (showEdit) {
+            const input = document.getElementById('manual-dollar-input');
+            // Si hay un precio manual guardado, lo muestra en el input
+            input.value = this.settings.manualDollarPrice || '';
+            input.focus();
+        }
+    }
+
+    saveManualDollarPrice(price) {
+        const priceValue = parseFloat(price);
+
+        if (!price.trim() || isNaN(priceValue)) {
+            // Si el campo está vacío, eliminamos el precio manual y volvemos a la API
+            this.settings.manualDollarPrice = null;
+            this.showToast('Precio manual eliminado. Se usará la tasa de la API.', 'success');
+        } else if (priceValue > 0) {
+            this.settings.manualDollarPrice = priceValue.toFixed(2);
+            this.showToast('Precio del dólar guardado manualmente.', 'success');
+        } else {
+            this.showToast('Por favor, introduce un precio válido.', 'error');
+            return;
+        }
+        this.saveSettings();
+        this.fetchDollarPrice(); // Actualiza la vista con el nuevo precio
+        this.toggleDollarEdit(false); // Oculta el formulario de edición
+    }
+
+    updateRecentRaffles() {
+        const recentRafflesList = document.getElementById('recent-raffles-list');
+        const recentRaffles = this.raffles
+            .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+            .slice(0, 5);
+
+        if (recentRaffles.length === 0) {
+            recentRafflesList.innerHTML = '<p class="no-data">No hay rifas creadas aún</p>';
+            return;
+        }
+
+        recentRafflesList.innerHTML = recentRaffles.map(raffle => {
+            const percentage = raffle.maxNumbers > 0 ? (raffle.soldNumbers.length / raffle.maxNumbers) * 100 : 0;
+            const percentageClass = percentage >= 80 ? 'high-percentage' : '';
+            const progressClass = percentage >= 80 ? 'progress-high' : '';
+            // Usar la imagen del primer premio si existe
+            const mainPrizeImage = raffle.prizes && raffle.prizes.length > 0 ? raffle.prizes[0].image : null;
+            const imageHtml = mainPrizeImage ? `<div class="raffle-item-image" style="background-image: url('${mainPrizeImage}')"></div>` : '';
+
+            return `
+                <div class="raffle-card" data-raffle-id="${raffle.id}">
+                    ${imageHtml}
+                    <div class="raffle-card-content">
+                        <div class="raffle-card-header">
+                            <h3>${raffle.name}</h3>
+                            <span class="raffle-status ${raffle.isCompleted ? 'completed' : 'active'}">${raffle.isCompleted ? 'Completada' : 'Activa'}</span>
+                        </div>
+                        <div class="raffle-card-stats">
+                            <div class="stat-item">
+                                <i class="fas fa-users"></i>
+                                <span>${raffle.participants.length} <small>Participantes</small></span>
+                            </div>
+                            <div class="stat-item">
+                                <i class="fas fa-ticket-alt"></i>
+                                <span class="${percentageClass}">${percentage.toFixed(1)}% <small>Vendido</small></span>
+                            </div>
+                        </div>
+                        <div class="progress-section">
+                            <div class="progress-bar ${progressClass}" style="width: ${percentage.toFixed(1)}%;"></div>
+                        </div>
+                        <div class="raffle-card-actions">
+                            <button class="btn-card-action edit-raffle-btn" title="Editar Rifa">
+                                <i class="fas fa-edit"></i> Editar
+                            </button>
+                            <button class="btn-card-action delete-raffle-btn" title="Eliminar Rifa">
+                                <i class="fas fa-trash-alt"></i> Eliminar
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    displayLatestWinner() {
+        const winnerContainer = document.getElementById('latest-winner-announcement');
+        winnerContainer.innerHTML = ''; // Limpiar por si acaso
+
+        // 1. Encontrar todas las rifas completadas que tengan un ganador
+        const completedRafflesWithWinners = this.raffles
+            .filter(r => r.isCompleted && r.winners && r.winners.length > 0)
+            .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
+
+        // 2. Si no hay ninguna, no hacemos nada
+        if (completedRafflesWithWinners.length === 0) return;
+
+        // 3. Tomar la rifa más reciente y su ganador principal
+        const latestRaffle = completedRafflesWithWinners[0];
+        const mainWinner = latestRaffle.winners[0];
+
+        // 3.5. Verificar si han pasado más de 24 horas
+        const completedDate = new Date(latestRaffle.completedAt);
+        const now = new Date();
+        const hoursDifference = (now - completedDate) / (1000 * 60 * 60);
+
+        if (hoursDifference > 24) {
+            return; // No mostrar el anuncio si han pasado más de 24 horas
+        }
+
+        const mainPrizeImage = latestRaffle.prizes[0].image;
+
+        // 4. Crear el HTML para la tarjeta del campeón
+        const winnerCardHTML = `
+            <div class="champion-card">
+                <div class="champion-header">
+                    <i class="fas fa-crown"></i> ¡Último Ganador! <i class="fas fa-crown"></i>
+                </div>
+                <div class="champion-body">
+                    ${mainPrizeImage ? `<img src="${mainPrizeImage}" alt="Premio" class="champion-prize-image">` : ''}
+                    <h3 class="champion-name">${mainWinner.participant.name}</h3>
+                    <p class="champion-prize">Ganó: <strong>${mainWinner.prizeDescription}</strong></p>
+                    <p class="champion-raffle">en la rifa "${latestRaffle.name}"</p>
+                    <div class="champion-number">
+                        <span>Número de la Suerte:</span>
+                        <span class="number-badge">${mainWinner.number}</span>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        winnerContainer.innerHTML = winnerCardHTML;
+    }
+
+    // Navegación directa a participantes
+    goToRaffleParticipants(raffleId) {
+        this.switchSection('participants');
+        document.getElementById('select-raffle').value = raffleId;
+        this.loadParticipants(raffleId);
+    }
+
+    // Selectores de rifa
+    updateRaffleSelectors() {
+        const selectors = ['select-raffle', 'draw-raffle-select'];
+        
+        selectors.forEach(selectorId => {
+            const selector = document.getElementById(selectorId);
+            const currentValue = selector.value;
+            
+            selector.innerHTML = '<option value="">Selecciona una rifa</option>';
+            
+            this.raffles.forEach(raffle => {
+                const option = document.createElement('option');
+                option.value = raffle.id;
+                option.textContent = `${raffle.name} (${raffle.participants.length} participantes)`;
+                selector.appendChild(option);
+            });
+            
+            // Restaurar selección anterior si existe
+            if (currentValue && this.raffles.find(r => r.id === currentValue)) {
+                selector.value = currentValue;
+            }
+        });
+    }
+
+    // Participantes
+    loadParticipants(raffleId) {
+        const raffle = this.raffles.find(r => r.id === raffleId);
+        const participantsContent = document.getElementById('participants-content');
+        const addParticipantForm = document.getElementById('add-participant-form');
+        const exportBtn = document.getElementById('export-pdf-btn');
+        const raffleFullMessage = document.getElementById('raffle-full-message');
+        const searchContainer = document.getElementById('participant-search-container');
+
+        if (!raffle) {
+            participantsContent.innerHTML = '<p class="no-data">Selecciona una rifa para ver los participantes</p>';
+            addParticipantForm.style.display = 'none';
+            exportBtn.style.display = 'none';
+            searchContainer.style.display = 'none';
+            raffleFullMessage.style.display = 'none';
+            return; 
+        }
+
+        this.currentRaffle = raffle; 
+        
+        // Mostrar cargador inmediatamente
+        participantsContent.innerHTML = `<div class="list-loader"><div class="spinner"></div></div>`;
+
+        // Usar un pequeño timeout para que el navegador renderice el cargador antes de procesar la lista
+        setTimeout(() => {
+            if (raffle.participants.length === 0) {
+                searchContainer.style.display = 'none';
+                participantsContent.innerHTML = '<p class="no-data">No hay participantes registrados</p>';
+            } else {
+                searchContainer.style.display = 'block';
+                this.renderParticipants(raffle.participants);
+            }
+    
+            // Ocultar formulario si la rifa está llena
+            if (raffle.soldNumbers.length >= raffle.maxNumbers) {
+                addParticipantForm.style.display = 'none';
+                raffleFullMessage.innerHTML = '<p class="no-data" style="border-color: #38a169; color: #38a169;"><i class="fas fa-check-circle"></i> ¡Esta rifa ha vendido todos sus tickets!</p>';
+                raffleFullMessage.style.display = 'block';
+            } else {
+                addParticipantForm.style.display = 'block';
+                raffleFullMessage.style.display = 'none';
+            }
+            exportBtn.style.display = 'inline-flex';
+            document.getElementById('participant-search').value = ''; // Limpiar búsqueda anterior
+        }, 200); // 200ms es suficiente para que el efecto sea visible
+    }
+
+    filterParticipants(searchTerm) {
+        if (!this.currentRaffle) return;
+
+        const lowerCaseSearchTerm = searchTerm.toLowerCase().trim();
+        if (!lowerCaseSearchTerm) {
+            this.renderParticipants(this.currentRaffle.participants);
+            return;
+        }
+
+        const filteredParticipants = this.currentRaffle.participants.filter(participant => {
+            const nameMatch = participant.name.toLowerCase().includes(lowerCaseSearchTerm);
+            const numberMatch = participant.numbers.some(num => num.toString().includes(lowerCaseSearchTerm));
+            return nameMatch || numberMatch;
+        });
+
+        this.renderParticipants(filteredParticipants);
+    }
+
+    renderParticipants(participants) {
+        const participantsContent = document.getElementById('participants-content');
+        if (participants.length === 0) {
+            participantsContent.innerHTML = '<p class="no-data">No se encontraron participantes con ese criterio.</p>';
+            return;
+        }
+
+        participantsContent.innerHTML = `
+            <div class="participants-list">
+                ${participants.map((p, index) => this.createParticipantHTML(p, index)).join('')}
+            </div>
+        `;
+    }
+
+    createParticipantHTML(participant, index = 0) {
+        const animationDelay = `style="animation-delay: ${index * 0.05}s"`;
+    }
+
+    addParticipant() {
+        if (!this.currentRaffle) {
+            this.showToast('Selecciona una rifa primero', 'error');
+            return;
+        }
+
+        // Verificar si la rifa ya está al 100%
+        if (this.currentRaffle.soldNumbers.length >= this.currentRaffle.maxNumbers) {
+            this.showToast('¡Rifa completa! Ya se han vendido todos los tickets.', 'warning');
+            return;
+        }
+
+        const name = document.getElementById('participant-name').value;
+        const phone = document.getElementById('participant-phone').value;
+        const email = document.getElementById('participant-email').value;
+        const quantity = parseInt(document.getElementById('number-quantity').value);
+        const amount = parseFloat(document.getElementById('total-amount').value) || 0;
+        const paymentMethod = document.getElementById('participant-payment-method').value;
+
+        // Validaciones
+        if (!name.trim()) {
+            this.showToast('El nombre es obligatorio', 'error');
+            return;
+        }
+
+        // Validar que se ingrese nombre y apellido
+        if (name.trim().split(' ').filter(n => n).length < 2) {
+            this.showToast('Debes ingresar nombre y apellido.', 'error');
+            return;
+        }
+
+        if (!phone.trim()) {
+            this.showToast('El teléfono es obligatorio', 'error');
+            return;
+        }
+
+        // Validar que el número de teléfono no esté duplicado en la misma rifa
+        const phoneExists = this.currentRaffle.participants.some(p => p.phone === phone.trim());
+        if (phoneExists) {
+            this.showToast('Este número de teléfono ya está registrado en esta rifa.', 'error');
+            return;
+        }
+
+        if (isNaN(quantity) || quantity < 1) {
+            this.showToast('Debes solicitar al menos un número', 'error');
+            return;
+        }
+
+        if (!paymentMethod) {
+            this.showToast('Debes seleccionar un método de pago', 'error');
+            return;
+        }
+
+        // Obtener números disponibles
+        const availableNumbers = [];
+        for (let i = 1; i <= this.currentRaffle.maxNumbers; i++) {
+            if (!this.currentRaffle.soldNumbers.includes(i)) {
+                availableNumbers.push(i);
+            }
+        }
+
+        if (availableNumbers.length < quantity) {
+            this.showToast(`No hay suficientes números disponibles. Solo quedan ${availableNumbers.length}.`, 'error');
+            return;
+        }
+
+        // Crear participante
+        this.pendingParticipant = {
+            id: Date.now().toString(),
+            name: name.trim(),
+            phone: phone.trim(),
+            email: email.trim(),
+            quantity: quantity, // Guardamos la cantidad, los números se asignarán al guardar
+            amount: amount,
+            paymentMethod: paymentMethod,
+            registeredAt: new Date().toISOString()
+        };
+
+        // Abrir modal de confirmación de pago
+        this.openPaymentConfirmModal(amount);
+    }
+
+    async saveParticipant(status) {
+        if (!this.pendingParticipant) return;
+
+        const submitButton = document.querySelector('#participant-form button[type="submit"]');
+        this.showLoading(submitButton);
+
+        const referenceNumber = document.getElementById('payment-reference-input').value.trim();
+        const screenshotFile = document.getElementById('payment-screenshot-input').files[0];
+
+        // Si el estado es 'pagado', la referencia es obligatoria
+        if (status === 'paid' && !referenceNumber) {
+            this.showToast('El número de referencia es obligatorio para confirmar un pago.', 'error');
+            this.hideLoading(submitButton);
+            return;
+        }
+
+        let paymentScreenshot = null;
+        if (screenshotFile) {
+            paymentScreenshot = await this.readFileAsDataURL(screenshotFile);
+        }
+
+        // Asignar números aleatorios
+        const availableNumbers = [];
+        for (let i = 1; i <= this.currentRaffle.maxNumbers; i++) {
+            if (!this.currentRaffle.soldNumbers.includes(i)) {
+                availableNumbers.push(i);
+            }
+        }
+
+        const assignedNumbers = [];
+        for (let i = 0; i < this.pendingParticipant.quantity; i++) {
+            const randomIndex = Math.floor(Math.random() * availableNumbers.length);
+            const randomNumber = availableNumbers.splice(randomIndex, 1)[0];
+            assignedNumbers.push(randomNumber);
+        }
+
+        const finalParticipant = {
+            ...this.pendingParticipant,
+            numbers: assignedNumbers,
+            status: status, // 'paid' o 'pending'
+            referenceNumber: referenceNumber,
+            paymentScreenshot: paymentScreenshot
+        };
+        delete finalParticipant.quantity;
+
+        // Agregar participante y números vendidos
+        this.currentRaffle.participants.push(finalParticipant);
+        this.currentRaffle.soldNumbers.push(...assignedNumbers);
+        
+        this.saveRaffles();
+        this.loadParticipants(this.currentRaffle.id);
+        this.clearParticipantForm();
+        this.updateDashboard();
+        this.closeCurrentModal();
+        this.pendingParticipant = null;
+        document.getElementById('payment-reference-input').value = '';
+        document.getElementById('payment-screenshot-input').value = '';
+
+        this.hideLoading(submitButton);
+        this.showToast(`Participante agregado como ${status === 'paid' ? 'Pagado' : 'Pendiente'}`, 'success');
+
+        // Enviar confirmación por WhatsApp
+        this.sendWhatsAppConfirmation(finalParticipant, this.currentRaffle);
+    }
+
+    calculateAmount() {
+        const quantityText = document.getElementById('number-quantity').value;
+        const quantity = parseInt(quantityText) || 0;
+        const ticketPrice = this.currentRaffle ? this.currentRaffle.ticketPrice : 0;
+        const totalAmount = quantity * ticketPrice;
+        
+        document.getElementById('total-amount').value = totalAmount.toFixed(2);
+    }
+
+    clearParticipantForm() {
+        document.getElementById('participant-form').reset();
+        document.getElementById('total-amount').value = '';
+    }
+
+    createParticipantHTML(participant, index = 0) {
+        const statusBadge = participant.status === 'paid'
+            ? '<span class="status-badge paid">Pagado</span>'
+            : '<span class="status-badge pending">Pendiente</span>';
+
+        const screenshotLink = participant.paymentScreenshot
+            ? `<a href="${participant.paymentScreenshot}" target="_blank" class="screenshot-link">Ver Capture</a>`
+            : '';
+        const animationDelay = `style="animation-delay: ${index * 0.05}s"`;
+
+        return `
+            <div class="participant-item" data-participant-id="${participant.id}" ${animationDelay}>
+                <div class="participant-info">
+                    <h4>${participant.name} ${statusBadge}</h4>
+                    <p>Correo: ${participant.email || 'No proporcionado'}</p>
+                    <p>Teléfono: ${participant.phone || 'No proporcionado'}</p>
+                    <p><strong>Registrado:</strong> ${new Date(participant.registeredAt).toLocaleString()}</p>
+                    <p>Referencia: <strong>${participant.referenceNumber || 'N/A'}</strong> ${screenshotLink}</p>
+                    <p>Método de Pago: <strong>${participant.paymentMethod}</strong></p>
+                    <p>Monto: $${participant.amount.toFixed(2)}</p>
+                </div>
+                <div class="participant-numbers">
+                    ${participant.numbers.map(num => `<span class="number-badge">${num}</span>`).join('')}
+                </div>
+                <div class="participant-actions">
+                    <button class="btn-toggle-status ${participant.status === 'paid' ? 'pending' : 'paid'}" title="Cambiar a ${participant.status === 'paid' ? 'Pendiente' : 'Pagado'}">
+                        <i class="fas fa-exchange-alt"></i>
+                    </button>
+                    <button class="btn-edit-participant" title="Editar Participante">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
+    readFileAsDataURL(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = error => reject(error);
+            reader.readAsDataURL(file);
+        });
+    }
+
+    toggleParticipantStatus(participantId) {
+        if (!this.currentRaffle) return;
+
+        const participant = this.currentRaffle.participants.find(p => p.id === participantId);
+        if (!participant) return;
+
+        // Cambiar el estado
+        participant.status = participant.status === 'paid' ? 'pending' : 'paid';
+
+        this.saveRaffles();
+
+        // Actualizar solo la tarjeta del participante modificado para una mejor experiencia
+        const participantElement = document.querySelector(`.participant-item[data-participant-id="${participantId}"]`);
+        if (participantElement) {
+            const updatedHTML = this.createParticipantHTML(participant);
+            participantElement.outerHTML = updatedHTML;
+        }
+
+        this.showToast(`Estado del participante cambiado a "${participant.status === 'paid' ? 'Pagado' : 'Pendiente'}"`, 'success');
+    }
+
+    sendWinnerWhatsAppNotification(winnerData) {
+        if (!winnerData.phone) {
+            this.showToast('El ganador no tiene un número de teléfono para notificar.', 'warning');
+            return;
+        }
+
+        // 1. Formatear el número de teléfono
+        let phoneNumber = winnerData.phone.replace(/\D/g, '');
+        if (phoneNumber.startsWith('0')) {
+            phoneNumber = '58' + phoneNumber.substring(1);
+        } else if (phoneNumber.length === 10 && (phoneNumber.startsWith('412') || phoneNumber.startsWith('414') || phoneNumber.startsWith('416') || phoneNumber.startsWith('424') || phoneNumber.startsWith('426'))) {
+            phoneNumber = '58' + phoneNumber;
+        }
+
+        // 2. Crear el mensaje de felicitación
+        const message = `🏆 ¡Felicidades, ${winnerData.name}! 🏆\n\n` +
+                        `¡Has resultado ganador(a) en la rifa *"${winnerData.raffleName}"*!\n\n` +
+                        `*Premio:* ${winnerData.prizeDescription}\n` +
+                        `*Número Ganador:* ${winnerData.winningNumber}\n\n` +
+                        `Nos pondremos en contacto contigo pronto para coordinar la entrega del premio. ¡Gracias por participar! 🎉`;
+
+        // 3. Codificar el mensaje para la URL
+        const encodedMessage = encodeURIComponent(message);
+
+        // 4. Crear y abrir la URL de WhatsApp
+        const whatsappUrl = `https://wa.me/${phoneNumber}?text=${encodedMessage}`;
+        
+        window.open(whatsappUrl, '_blank');
+        this.showToast(`Abriendo WhatsApp para notificar a ${winnerData.name}...`, 'success');
+    }
+
+
+
+    sendWhatsAppConfirmation(participant, raffle) {
+        if (!participant.phone) {
+            console.log("No se proporcionó número de teléfono para enviar confirmación de WhatsApp.");
+            return;
+        }
+
+        // 1. Formatear el número de teléfono (asumiendo formato de Venezuela)
+        let phoneNumber = participant.phone.replace(/\D/g, ''); // Quitar todo lo que no sea dígito
+        if (phoneNumber.startsWith('0')) {
+            phoneNumber = '58' + phoneNumber.substring(1);
+        } else if (phoneNumber.length === 10 && (phoneNumber.startsWith('412') || phoneNumber.startsWith('414') || phoneNumber.startsWith('416') || phoneNumber.startsWith('424') || phoneNumber.startsWith('426'))) {
+            phoneNumber = '58' + phoneNumber;
+        }
+        // Si ya tiene el código de país (ej. 58412...), no se modifica.
+
+        // 2. Crear el mensaje
+        const numbersList = participant.numbers.map(n => `*${n}*`).join(', ');
+        const message = `🎉 ¡Hola, ${participant.name}! 🎉\n\n` +
+                        `Gracias por participar en la rifa *"${raffle.name}"*.\n\n` +
+                        `Tus números de la suerte son:\n` +
+                        `${numbersList}\n\n` +
+                        `¡Mucha suerte! 🍀`;
+
+        // 3. Codificar el mensaje para la URL
+        const encodedMessage = encodeURIComponent(message);
+
+        // 4. Crear y abrir la URL de WhatsApp
+        const whatsappUrl = `https://wa.me/${phoneNumber}?text=${encodedMessage}`;
+        
+        window.open(whatsappUrl, '_blank');
+    }
+
+    // Exportar a PDF
+    exportParticipantsToPDF() {
+        if (!this.currentRaffle) {
+            this.showToast('No hay una rifa seleccionada para exportar', 'warning');
+            return;
+        }
+
+        if (this.currentRaffle.participants.length === 0) {
+            this.showToast('No hay participantes para exportar en esta rifa', 'warning');
+            return;
+        }
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+
+        // Título del documento
+        doc.setFontSize(18);
+        doc.text(`Lista de Participantes - ${this.currentRaffle.name}`, 14, 22);
+        doc.setFontSize(11);
+        doc.setTextColor(100);
+        doc.text(`Total de participantes: ${this.currentRaffle.participants.length}`, 14, 30);
+
+        // Preparar datos para la tabla
+        const tableColumn = ["Nombre", "Estado", "Referencia", "Teléfono", "Método de Pago", "Números"];
+        const tableRows = [];
+
+        this.currentRaffle.participants.forEach(participant => {
+            const participantData = [
+                participant.name,
+                participant.status === 'paid' ? 'Pagado' : 'Pendiente',
+                participant.referenceNumber || 'N/A',
+                participant.phone || 'N/A',
+                participant.paymentMethod || 'N/A',
+                participant.numbers.join(', ')
+            ];
+            tableRows.push(participantData);
+        });
+
+        // Crear tabla
+        doc.autoTable(tableColumn, tableRows, { startY: 35 });
+        doc.save(`participantes_${this.currentRaffle.name.replace(/\s+/g, '_')}.pdf`);
+    }
+
+    // Sorteo
+    loadDrawInterface(raffleId) {
+        const raffle = this.raffles.find(r => r.id === raffleId);
+        const drawContent = document.getElementById('draw-content');
+        const drawInterface = document.getElementById('draw-interface');
+
+        if (!raffle) {
+            // Limpiar cualquier cuenta regresiva anterior
+            if (this.countdownInterval) {
+                clearInterval(this.countdownInterval);
+                this.countdownInterval = null;
+            }
+            document.getElementById('countdown-timer').style.display = 'none';
+            drawContent.innerHTML = '<p class="no-data">Selecciona una rifa para realizar el sorteo</p>';
+            drawInterface.style.display = 'none';
+            return;
+        }
+
+        this.currentRaffle = raffle;
+
+        // Reiniciar automáticamente la rifa si ya fue completada al cargarla en esta sección.
+        if (raffle.isCompleted) {
+            raffle.isCompleted = false;
+            raffle.winners = [];
+            raffle.completedAt = undefined;
+            this.saveRaffles();
+            this.updateDashboard(); // Actualizar contadores del dashboard
+            this.showToast(`La rifa "${raffle.name}" se ha reiniciado para un nuevo sorteo.`, 'success');
+        }
+
+        // Mostrar información de la rifa
+        const descriptionContainer = document.getElementById('draw-raffle-description');
+        document.getElementById('draw-raffle-name').textContent = raffle.name;
+        // Compatibilidad con rifas antiguas: si no hay `prizes`, usa `description`.
+        const prizesHTML = Array.isArray(raffle.prizes) && raffle.prizes.length > 0
+            ? raffle.prizes.map(p => `<li>${p.description || 'Premio sin descripción'}</li>`).join('')
+            : `<li>${raffle.description || 'Sin descripción de premio'}</li>`;
+        descriptionContainer.innerHTML = `<strong>Premios:</strong><ul>${prizesHTML}</ul>`;
+        document.getElementById('draw-participant-count').textContent = raffle.participants.length;
+        document.getElementById('draw-sold-numbers').textContent = raffle.soldNumbers.length;
+
+        // Iniciar o detener la cuenta regresiva
+        if (this.countdownInterval) clearInterval(this.countdownInterval);
+        if (raffle.drawDate) {
+            document.getElementById('countdown-timer').style.display = 'block';
+            this.startCountdown(raffle.drawDate);
+        } else {
+            document.getElementById('countdown-timer').style.display = 'none';
+        }
+
+
+        // Verificar si ya tiene ganador
+        // Dado que la rifa se reinicia arriba, esta sección siempre mostrará la interfaz para un nuevo sorteo.
+        document.getElementById('draw-result').style.display = 'none';
+        document.getElementById('reset-raffle-btn').style.display = 'none'; // El botón de reinicio manual ya no es necesario aquí.
+
+            const startButton = document.getElementById('start-draw');
+            if (raffle.participants.length > 0 && !raffle.isCompleted) {
+                startButton.style.display = 'inline-flex';
+                startButton.disabled = false;
+            } else {
+                startButton.style.display = 'none';
+            }
+
+        drawInterface.style.display = 'block';
+    }
+
+    performDraw() {
+        if (!this.currentRaffle) {
+            this.showToast('Selecciona una rifa primero', 'error');
+            return;
+        }
+
+        if (this.currentRaffle.participants.length === 0) {
+            this.showToast('No hay participantes para el sorteo', 'error');
+            return;
+        }
+
+        if (this.currentRaffle.isCompleted) {
+            // Si la rifa ya fue sorteada, la reinicia para volver a sortear.
+            this.currentRaffle.isCompleted = false;
+            this.currentRaffle.winners = [];
+            this.currentRaffle.completedAt = undefined;
+            this.showToast('Rifa reiniciada. Realizando nuevo sorteo...', 'success');
+        }
+
+        // Verificar si hay participantes con pagos pendientes
+        const hasPendingParticipants = this.currentRaffle.participants.some(p => p.status === 'pending');
+        if (hasPendingParticipants) {
+            this.showToast('No se puede iniciar el sorteo. Hay participantes con pagos pendientes.', 'error');
+            return;
+        }
+
+        // Compatibilidad con rifas antiguas: si no hay `prizes`, crea uno temporalmente.
+        const prizesToDraw = Array.isArray(this.currentRaffle.prizes) && this.currentRaffle.prizes.length > 0
+            ? this.currentRaffle.prizes
+            : [{ description: this.currentRaffle.description || 'Premio Principal' }];
+
+        const availableNumbers = [...this.currentRaffle.soldNumbers];
+        const winners = [];
+
+        if (availableNumbers.length < prizesToDraw.length) {
+            this.showToast('No hay suficientes números vendidos para sortear todos los premios.', 'error');
+            return;
+        }
+
+        // Realizar sorteo para cada premio
+        for (const prize of prizesToDraw) {
+            const randomIndex = Math.floor(Math.random() * availableNumbers.length);
+            const winningNumber = availableNumbers.splice(randomIndex, 1)[0]; // Sacar el número para que no se repita
+            const winnerParticipant = this.currentRaffle.participants.find(p => p.numbers.includes(winningNumber));
+
+            if (winnerParticipant) {
+                winners.push({
+                    prizeDescription: prize.description,
+                    number: winningNumber,
+                    participant: winnerParticipant,
+                });
+            }
+        }
+
+        // Guardar resultados
+        this.currentRaffle.winners = winners;
+        this.currentRaffle.isCompleted = true;
+        this.currentRaffle.completedAt = new Date().toISOString(); // Guardar fecha de finalización
+
+        this.saveRaffles();
+        this.showWinners(this.currentRaffle.winners);
+        this.updateDashboard();
+
+        this.showToast('¡Sorteo completado!', 'success');
+    }
+
+    showWinners(winners) {
+        const winnersList = document.getElementById('winners-list');
+        winnersList.innerHTML = winners.map((winner, index) => {
+            const isMainWinner = index === 0;
+            const cardClass = isMainWinner ? 'winner-card main-winner' : 'winner-card';
+            const animationDelay = `style="animation-delay: ${index * 0.15}s"`;
+            return `
+            <div class="${cardClass}" ${animationDelay}>
+                ${isMainWinner ? '<div class="main-prize-banner">Premio Principal</div>' : ''}
+                <p class="prize-description"><i class="fas fa-trophy"></i> ${winner.prizeDescription}</p>
+                <div class="winner-details">
+                    <p><i class="fas fa-ticket-alt"></i> <strong>Número Ganador:</strong> <span class="number-badge">${winner.number}</span></p>
+                    <p><i class="fas fa-user"></i> <strong>Ganador:</strong> ${winner.participant.name}</p>
+                    <p><i class="fas fa-phone"></i> <strong>Teléfono:</strong> ${winner.participant.phone || 'No proporcionado'}</p>
+                    <p><i class="fas fa-envelope"></i> <strong>Correo:</strong> ${winner.participant.email || 'No proporcionado'}</p>
+                    <button class="btn-card-action btn-whatsapp-winner" data-winner-phone="${winner.participant.phone}" data-winner-name="${winner.participant.name}" data-raffle-name="${this.currentRaffle.name}" data-prize-desc="${winner.prizeDescription}" data-winning-number="${winner.number}">
+                        <i class="fab fa-whatsapp"></i> Notificar por WhatsApp
+                    </button>
+                </div>
+            </div>
+        `}).join('');
+
+        document.getElementById('draw-result').style.display = 'block';
+        document.getElementById('start-draw').style.display = 'none';
+
+        // Añadir event listeners para los nuevos botones de WhatsApp
+        winnersList.querySelectorAll('.btn-whatsapp-winner').forEach(button => {
+            button.addEventListener('click', (e) => {
+                const winnerData = {
+                    phone: e.currentTarget.dataset.winnerPhone,
+                    name: e.currentTarget.dataset.winnerName,
+                    raffleName: e.currentTarget.dataset.raffleName,
+                    prizeDescription: e.currentTarget.dataset.prizeDesc,
+                    winningNumber: e.currentTarget.dataset.winningNumber
+                };
+                this.sendWinnerWhatsAppNotification(winnerData);
+            });
+        });
+        // ¡Lanzar confeti!
+        this.launchConfetti();
+
+        // Reproducir el sonido de celebración
+        const winnerSound = document.getElementById('winner-sound');
+        if (winnerSound) {
+            winnerSound.currentTime = 0; // Reiniciar por si se reproduce de nuevo
+            winnerSound.play().catch(error => console.error("Error al reproducir el sonido:", error));
+        }
+    }
+
+    launchConfetti() {
+        const duration = 5 * 1000; // 5 segundos
+        const animationEnd = Date.now() + duration;
+        const defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 1002 };
+
+        const interval = setInterval(() => {
+            if (Date.now() > animationEnd) return clearInterval(interval);
+            const particleCount = 200 * (Math.random());
+            confetti({ ...defaults, particleCount, origin: { x: Math.random(), y: Math.random() - 0.2 } });
+        }, 250);
+    }
+
+    startCountdown(drawDateStr) {
+        const countdownDate = new Date(drawDateStr).getTime();
+
+        this.countdownInterval = setInterval(() => {
+            const now = new Date().getTime();
+            const distance = countdownDate - now;
+
+            if (distance < 0) {
+                clearInterval(this.countdownInterval);
+                document.getElementById('countdown-timer').innerHTML = '<h4>¡El momento del sorteo ha llegado!</h4>';
+                return;
+            }
+
+            // Cálculos de tiempo
+            const days = Math.floor(distance / (1000 * 60 * 60 * 24));
+            const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+            const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+            const seconds = Math.floor((distance % (1000 * 60)) / 1000);
+
+            // Función para formatear con dos dígitos
+            const format = (num) => num.toString().padStart(2, '0');
+
+            // Actualizar el DOM
+            const daysEl = document.getElementById('countdown-days');
+            const hoursEl = document.getElementById('countdown-hours');
+            const minutesEl = document.getElementById('countdown-minutes');
+            const secondsEl = document.getElementById('countdown-seconds');
+
+            if (daysEl) daysEl.textContent = format(days);
+            if (hoursEl) hoursEl.textContent = format(hours);
+            if (minutesEl) minutesEl.textContent = format(minutes);
+            if (secondsEl) secondsEl.textContent = format(seconds);
+
+        }, 1000);
+    }
+
+
+    // Notificaciones
+    showToast(message, type = 'success') {
+        const toastContainer = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        toast.className = `toast ${type}`;
+        toast.textContent = message;
+
+        toastContainer.appendChild(toast);
+
+        // Remover toast después de 3 segundos
+        setTimeout(() => {
+            toast.remove();
+        }, 3000);
+    }
+
+    // Configuración
+    loadSettingsInterface() {
+        document.getElementById('primary-color-picker').value = this.settings.primaryColor;
+        document.getElementById('color-value-display').textContent = this.settings.primaryColor;
+        document.getElementById('theme-toggle').checked = this.settings.theme === 'dark';
+        this.loadPaymentMethodsInterface();
+        this.updatePinInterface();
+    }
+
+    updateColor(color) {
+        document.getElementById('primary-color-picker').value = color;
+        document.getElementById('color-value-display').textContent = color;
+        this.applyColor(color);
+    }
+
+    saveColor(color) {
+        this.settings.primaryColor = color;
+        this.saveSettings();
+        this.showToast('Color guardado. Se aplicará en toda la app.', 'success');
+    }
+
+    applySettings() {
+        this.applyTheme(this.settings.theme);
+        this.applyColor(this.settings.primaryColor);
+    }
+
+    saveTheme(theme) {
+        this.settings.theme = theme;
+        this.saveSettings();
+        this.applyTheme(theme);
+        this.showToast(`Tema ${theme === 'dark' ? 'oscuro' : 'claro'} aplicado`, 'success');
+    }
+
+    applyColor(color) {
+        const style = document.documentElement.style;
+        const shadowColor = this.hexToRgba(color, 0.4);
+        const gradientEnd = this.adjustColor(color, 40);
+
+        style.setProperty('--primary-color', color);
+        style.setProperty('--primary-gradient-start', color);
+        style.setProperty('--primary-gradient-end', gradientEnd);
+        style.setProperty('--primary-shadow-color', shadowColor);
+    }
+
+    applyTheme(theme) {
+        if (theme === 'dark') {
+            document.body.classList.add('dark-theme');
+        } else {
+            document.body.classList.remove('dark-theme');
+        }
+    }
+
+    hexToRgba(hex, alpha) {
+        const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    adjustColor(color, amount) {
+        return '#' + color.replace(/^#/, '').replace(/../g, c => ('0'+Math.min(255, Math.max(0, parseInt(c, 16) + amount)).toString(16)).substr(-2));
+    }
+
+    // Funcionalidad de PIN
+    updatePinInterface() {
+        const removeBtn = document.getElementById('remove-pin-btn');
+        const pinInput = document.getElementById('pin-setting-input');
+        const confirmInput = document.getElementById('pin-confirm-input');
+
+        if (this.settings.pin) {
+            removeBtn.style.display = 'inline-flex';
+            pinInput.placeholder = "PIN actual configurado";
+            confirmInput.placeholder = "Introduce nuevo PIN si deseas cambiarlo";
+        } else {
+            removeBtn.style.display = 'none';
+            pinInput.placeholder = "Introduce un PIN de 4 dígitos";
+            confirmInput.placeholder = "Confirma el PIN";
+        }
+        pinInput.value = '';
+        confirmInput.value = '';
+    }
+
+    savePin(button) {
+        const pin = document.getElementById('pin-setting-input').value;
+        const confirmPin = document.getElementById('pin-confirm-input').value;
+
+        this.showLoading(button);
+        if (pin !== confirmPin) {
+            this.showToast('Los PINs no coinciden.', 'error');
+            return;
+        }
+
+        if (pin && !/^\d{4}$/.test(pin)) {
+            this.showToast('El PIN debe ser de 4 dígitos numéricos.', 'error');
+            return;
+        }
+
+        this.settings.pin = pin || null;
+        this.saveSettings();
+        this.isAuthenticated = false; // Requerir autenticación de nuevo si el PIN cambia
+        this.showToast(pin ? 'PIN guardado exitosamente.' : 'PIN eliminado.', 'success');
+        this.updatePinInterface();
+        this.hideLoading(button);
+    }
+
+    removePin(button) {
+        this.showLoading(button);
+        this.settings.pin = null;
+        this.saveSettings();
+        this.isAuthenticated = true; // Si se elimina el PIN, se considera autenticado
+        this.showToast('PIN de seguridad eliminado.', 'success');
+        this.updatePinInterface();
+        this.hideLoading(button);
+    }
+
+    openPinModal() {
+        document.getElementById('modal-overlay').classList.add('active');
+        document.getElementById('pin-modal').classList.add('active');
+        document.getElementById('pin-input').focus();
+    }
+
+    closePinModal() {
+        document.getElementById('pin-modal').classList.remove('active');
+        document.getElementById('pin-form').reset();
+        this.pendingSection = null;
+        this.pendingAction = null;
+    }
+
+    closeCurrentModal() {
+        // Cierra cualquier modal que esté activo
+        if (document.getElementById('pin-modal').classList.contains('active')) {
+            this.closePinModal();
+        }
+        if (document.getElementById('edit-raffle-modal').classList.contains('active')) {
+            this.closeEditModal();
+        }
+        if (document.getElementById('delete-confirm-modal').classList.contains('active')) {
+            this.closeDeleteModal();
+        }
+        if (document.getElementById('reset-confirm-modal').classList.contains('active')) {
+            this.closeResetModal();
+        }
+        if (document.getElementById('edit-participant-modal').classList.contains('active')) {
+            document.getElementById('edit-participant-modal').classList.remove('active');
+            document.getElementById('edit-participant-form').reset();
+        }
+        if (document.getElementById('payment-confirm-modal').classList.contains('active')) {
+            document.getElementById('payment-confirm-modal').classList.remove('active');
+            this.pendingParticipant = null; // Limpiar por si acaso
+            document.getElementById('payment-reference-input').value = '';
+            document.getElementById('payment-screenshot-input').value = '';
+        }
+        document.getElementById('modal-overlay').classList.remove('active');
+    }
+
+    checkPin() {
+        const enteredPin = document.getElementById('pin-input').value;
+        if (enteredPin === this.settings.pin) {
+            this.isAuthenticated = true;
+            const sectionToNavigate = this.pendingSection; // Guardar la sección antes de que se borre
+            const actionToExecute = this.pendingAction; // Guardar la acción
+
+            this.closeCurrentModal();
+
+            // Ejecutar lo que estaba pendiente
+            if (sectionToNavigate) this.switchSection(sectionToNavigate);
+            if (actionToExecute) actionToExecute();
+
+        } else {
+            this.showToast('PIN incorrecto. Inténtalo de nuevo.', 'error');
+            document.getElementById('pin-form').reset();
+        }
+    }
+
+    // Modal de confirmación de pago
+    openPaymentConfirmModal(amount) {
+        const amountUSD = amount;
+        const dollarRate = this.getCurrentDollarRate();
+
+        const amountUSDText = `$${amountUSD.toFixed(2)}`;
+        let amountVESText = 'Tasa no disponible';
+
+        if (dollarRate) {
+            const amountVES = amountUSD * dollarRate;
+            amountVESText = `Bs. ${amountVES.toFixed(2)}`;
+        }
+
+        document.getElementById('payment-modal-amount-usd').textContent = amountUSDText;
+        document.getElementById('payment-modal-amount-ves').textContent = amountVESText;
+
+        document.getElementById('modal-overlay').classList.add('active');
+        document.getElementById('payment-confirm-modal').classList.add('active');
+    }
+
+    getCurrentDollarRate() {
+        if (this.settings.manualDollarPrice) return parseFloat(this.settings.manualDollarPrice);
+        const text = document.getElementById('dollar-price-display').textContent;
+        return text.startsWith('Bs. ') ? parseFloat(text.replace('Bs. ', '')) : null;
+    }
+
+    copyPaymentInfo(button) {
+        const phoneNumberEl = document.getElementById('payment-phone-number');
+        const phoneNumber = phoneNumberEl.textContent;
+
+        navigator.clipboard.writeText(phoneNumber).then(() => {
+            this.showToast('Número de teléfono copiado', 'success');
+            // Cambiar ícono para dar feedback visual
+            const icon = button.querySelector('i');
+            icon.classList.remove('far', 'fa-copy');
+            icon.classList.add('fas', 'fa-check');
+            setTimeout(() => {
+                icon.classList.remove('fas', 'fa-check');
+                icon.classList.add('far', 'fa-copy');
+            }, 2000);
+        }).catch(err => {
+            this.showToast('Error al copiar el número', 'error');
+            console.error('Error al copiar: ', err);
+        });
+    }
+    // Métodos de Pago
+    loadPaymentMethodsInterface() {
+        const container = document.getElementById('payment-methods-container');
+        container.innerHTML = '';
+        this.settings.paymentMethods.forEach(method => {
+            this.addPaymentMethodField(method);
+        });
+        this.populatePaymentMethodSelector();
+    }
+
+    addPaymentMethodField(methodName = '') {
+        const container = document.getElementById('payment-methods-container');
+        const item = document.createElement('div');
+        item.className = 'prize-item form-group'; // Reutilizamos estilos
+        item.innerHTML = `
+            <input type="text" value="${methodName}" placeholder="Ej: Efectivo">
+            <button type="button" class="btn-remove-item"><i class="fas fa-trash-alt"></i></button>
+        `;
+        item.querySelector('.btn-remove-item').addEventListener('click', () => item.remove());
+        container.appendChild(item);
+    }
+
+    savePaymentMethods(button) {
+        this.showLoading(button);
+        const methods = [];
+        document.querySelectorAll('#payment-methods-container input').forEach(input => {
+            const value = input.value.trim();
+            if (value) {
+                methods.push(value);
+            }
+        });
+
+        this.settings.paymentMethods = methods;
+        this.saveSettings();
+        this.populatePaymentMethodSelector();
+        this.hideLoading(button);
+        this.showToast('Métodos de pago guardados.', 'success');
+    }
+
+    populatePaymentMethodSelector() {
+        const selector = document.getElementById('participant-payment-method');
+        selector.innerHTML = '<option value="">Selecciona un método...</option>';
+        this.settings.paymentMethods.forEach(method => {
+            const option = document.createElement('option');
+            option.value = method;
+            option.textContent = method;
+            selector.appendChild(option);
+        });
+    }
+
+    // Historial de Pagos
+    renderPaymentHistory() {
+        const listContainer = document.getElementById('payment-history-list');
+        const searchTerm = document.getElementById('history-search').value.toLowerCase().trim();
+        const statusFilter = document.getElementById('history-status-filter').value;
+
+        // 1. Recopilar todos los pagos de todas las rifas
+        let allPayments = [];
+        this.raffles.forEach(raffle => {
+            raffle.participants.forEach(participant => {
+                allPayments.push({
+                    ...participant,
+                    raffleName: raffle.name,
+                    raffleId: raffle.id
+                });
+            });
+        });
+
+        // 2. Ordenar por fecha de registro (más reciente primero)
+        allPayments.sort((a, b) => new Date(b.registeredAt) - new Date(a.registeredAt));
+
+        // 3. Filtrar según los controles
+        const filteredPayments = allPayments.filter(p => {
+            const statusMatch = statusFilter === 'all' || p.status === statusFilter;
+            const searchMatch = !searchTerm ||
+                p.name.toLowerCase().includes(searchTerm) ||
+                p.raffleName.toLowerCase().includes(searchTerm) ||
+                (p.referenceNumber && p.referenceNumber.toLowerCase().includes(searchTerm));
+            
+            return statusMatch && searchMatch;
+        });
+
+        // 4. Renderizar la lista
+        if (filteredPayments.length === 0) {
+            listContainer.innerHTML = '<p class="no-data">No se encontraron pagos que coincidan con los filtros.</p>';
+            return;
+        }
+
+        listContainer.innerHTML = filteredPayments.map(payment => {
+            const statusBadge = payment.status === 'paid'
+                ? '<span class="status-badge paid">Pagado</span>'
+                : '<span class="status-badge pending">Pendiente</span>';
+
+            const screenshotLink = payment.paymentScreenshot
+                ? `<a href="${payment.paymentScreenshot}" target="_blank" class="screenshot-link">Ver Capture</a>`
+                : '';
+
+            return `
+                <div class="payment-history-item participant-item">
+                    <div class="participant-info">
+                        <h4>${payment.name} ${statusBadge}</h4>
+                        <p><strong>Rifa:</strong> ${payment.raffleName}</p>
+                        <p><strong>Teléfono:</strong> ${payment.phone || 'N/A'}</p>
+                        <p><strong>Referencia:</strong> ${payment.referenceNumber || 'N/A'} ${screenshotLink}</p>
+                        <p><strong>Monto:</strong> $${payment.amount.toFixed(2)} | <strong>Fecha:</strong> ${new Date(payment.registeredAt).toLocaleString()}</p>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    // Funcionalidad de Edición
+    openEditModal(raffleId) {
+        const raffle = this.raffles.find(r => r.id === raffleId);
+        if (!raffle) return;
+ 
+        this.editingRaffleId = raffleId;
+ 
+        document.getElementById('edit-raffle-id').value = raffle.id;
+        document.getElementById('edit-raffle-name').value = raffle.name;
+        document.getElementById('edit-ticket-price').value = raffle.ticketPrice;
+        document.getElementById('edit-max-numbers').value = raffle.maxNumbers;
+ 
+        // Cargar los premios existentes en el formulario de edición
+        const prizesContainer = document.getElementById('edit-prizes-container');
+        prizesContainer.innerHTML = ''; // Limpiar antes de agregar
+        raffle.prizes.forEach(prize => {
+            this.addPrizeField(prize, 'edit-prizes-container');
+        });
+ 
+        document.getElementById('modal-overlay').classList.add('active');
+        document.getElementById('edit-raffle-modal').classList.add('active');
+    }
+ 
+    closeEditModal() {
+        document.getElementById('edit-raffle-modal').classList.remove('active');
+        this.editingRaffleId = null;
+        document.getElementById('edit-raffle-form').reset();
+        document.getElementById('edit-prizes-container').innerHTML = ''; // Limpiar premios del modal
+    }
+ 
+    updateRaffle(submitButton) {
+        if (!this.editingRaffleId) return;
+ 
+        const raffleIndex = this.raffles.findIndex(r => r.id === this.editingRaffleId);
+        if (raffleIndex === -1) return;
+ 
+        const name = document.getElementById('edit-raffle-name').value;
+        const maxNumbers = parseInt(document.getElementById('edit-max-numbers').value);
+ 
+        if (!name.trim()) {
+            this.showToast('El nombre de la rifa es obligatorio', 'error');
+            return;
+        }
+
+        // Recolectar premios del formulario de edición
+        const prizeElements = document.querySelectorAll('#edit-prizes-container .prize-item');
+        if (prizeElements.length === 0) {
+            this.showToast('La rifa debe tener al menos un premio.', 'error');
+            return;
+        }
+
+        this.showLoading(submitButton);
+
+        const imagePromises = Array.from(prizeElements).map(item => {
+            return new Promise(resolve => {
+                const description = item.querySelector('textarea').value;
+                const imageInput = item.querySelector('input[type="file"]');
+                const existingImage = item.querySelector('.prize-image-preview img');
+
+                if (imageInput && imageInput.files[0]) {
+                    // Nueva imagen seleccionada
+                    const reader = new FileReader();
+                    reader.onload = e => resolve({ description, image: e.target.result });
+                    reader.readAsDataURL(imageInput.files[0]);
+                } else if (existingImage) {
+                    // Mantener imagen existente
+                    resolve({ description, image: existingImage.src });
+                } else {
+                    // Sin imagen
+                    resolve({ description, image: null });
+                }
+            });
+        });
+
+        Promise.all(imagePromises).then(resolvedPrizes => {
+            const raffle = this.raffles[raffleIndex];
+ 
+            raffle.name = name;
+            raffle.ticketPrice = parseFloat(document.getElementById('edit-ticket-price').value) || 0;
+            raffle.maxNumbers = maxNumbers || 100;
+            raffle.prizes = resolvedPrizes;
+ 
+            this.saveRaffles();
+            this.updateDashboard();
+            this.updateRaffleSelectors();
+            this.closeEditModal();
+            this.showToast('Rifa actualizada exitosamente', 'success');
+        }).finally(() => {
+            this.hideLoading(submitButton);
+        });
+    }
+
+    // Funcionalidad de Edición de Participante
+    openEditParticipantModal(participantId) {
+        if (!this.currentRaffle) return;
+        const participant = this.currentRaffle.participants.find(p => p.id === participantId);
+        if (!participant) return;
+
+        document.getElementById('edit-participant-id').value = participant.id;
+        document.getElementById('edit-participant-name').value = participant.name;
+        document.getElementById('edit-participant-phone').value = participant.phone;
+        document.getElementById('edit-participant-email').value = participant.email || '';
+
+        document.getElementById('modal-overlay').classList.add('active');
+        document.getElementById('edit-participant-modal').classList.add('active');
+    }
+
+    updateParticipant(event) {
+        event.preventDefault();
+        const form = event.target;
+        const submitButton = form.querySelector('button[type="submit"]');
+        const participantId = document.getElementById('edit-participant-id').value;
+
+        if (!this.currentRaffle || !participantId) return;
+
+        const participantIndex = this.currentRaffle.participants.findIndex(p => p.id === participantId);
+        if (participantIndex === -1) return;
+
+        const name = document.getElementById('edit-participant-name').value.trim();
+        const phone = document.getElementById('edit-participant-phone').value.trim();
+        const email = document.getElementById('edit-participant-email').value.trim();
+
+        // Validaciones
+        if (!name || !phone) {
+            this.showToast('El nombre y el teléfono son obligatorios.', 'error');
+            return;
+        }
+
+        // Validar que el número de teléfono no esté duplicado (excluyendo al propio participante)
+        const phoneExists = this.currentRaffle.participants.some(p => p.phone === phone && p.id !== participantId);
+        if (phoneExists) {
+            this.showToast('Este número de teléfono ya está registrado por otro participante.', 'error');
+            return;
+        }
+
+        this.showLoading(submitButton);
+
+        // Actualizar datos
+        const participant = this.currentRaffle.participants[participantIndex];
+        participant.name = name;
+        participant.phone = phone;
+        participant.email = email;
+
+        this.saveRaffles();
+        this.closeCurrentModal();
+        this.hideLoading(submitButton);
+
+        // Recargar la lista para mostrar los cambios
+        this.loadParticipants(this.currentRaffle.id);
+
+        this.showToast('Participante actualizado exitosamente.', 'success');
+    }
+
+    // Funcionalidad de Eliminación
+    openDeleteModal(raffleId) {
+        const raffle = this.raffles.find(r => r.id === raffleId);
+        if (!raffle) return;
+
+        this.deletingRaffleId = raffleId;
+        document.getElementById('delete-raffle-name').textContent = raffle.name;
+
+        document.getElementById('modal-overlay').classList.add('active');
+        document.getElementById('delete-confirm-modal').classList.add('active');
+    }
+
+    closeDeleteModal() {
+        document.getElementById('delete-confirm-modal').classList.remove('active');
+        this.deletingRaffleId = null;
+    }
+
+    deleteRaffle() {
+        if (!this.deletingRaffleId) return;
+
+        this.raffles = this.raffles.filter(r => r.id !== this.deletingRaffleId);
+        this.saveRaffles();
+        this.closeDeleteModal();
+        this.updateDashboard();
+        this.updateRaffleSelectors();
+
+        this.showToast('Rifa eliminada exitosamente', 'success');
+    }
+
+    // Funcionalidad de Reinicio
+    openResetModal() {
+        if (!this.currentRaffle) return;
+
+        this.resettingRaffleId = this.currentRaffle.id;
+        document.getElementById('reset-raffle-name').textContent = this.currentRaffle.name;
+
+        document.getElementById('modal-overlay').classList.add('active');
+        document.getElementById('reset-confirm-modal').classList.add('active');
+    }
+
+    closeResetModal() {
+        document.getElementById('reset-confirm-modal').classList.remove('active');
+        this.resettingRaffleId = null;
+    }
+
+    confirmResetRaffle() {
+        if (!this.resettingRaffleId) return;
+
+        const raffleIndex = this.raffles.findIndex(r => r.id === this.resettingRaffleId);
+        if (raffleIndex === -1) return;
+
+        const raffle = this.raffles[raffleIndex];
+        raffle.isCompleted = false;
+        raffle.winners = [];
+
+        this.saveRaffles();
+        this.closeResetModal();
+        this.updateDashboard();
+        this.loadDrawInterface(raffle.id); // Recargar la interfaz de sorteo
+
+        this.showToast('Rifa reiniciada exitosamente.', 'success');
+    }
+
+    // Indicador de carga en botones
+    showLoading(button) {
+        if (!button) return;
+        document.getElementById('loading-overlay').classList.add('active');
+        button.disabled = true;
+    }
+
+    hideLoading(button) {
+        if (!button) return;
+        document.getElementById('loading-overlay').classList.remove('active');
+        button.disabled = false;
+    }
+
+    openSupportChat() {
+        // IMPORTANTE: Reemplaza 'TU_NUMERO_AQUI' con tu número de WhatsApp,
+        // incluyendo el código de país, pero sin el signo '+' o '00'.
+        // Ejemplo para Venezuela: 584121234567
+        const phoneNumber = '584125898964'; 
+        const message = encodeURIComponent('Hola, necesito soporte con el Sistema de Rifas.');
+        const whatsappUrl = `https://wa.me/${phoneNumber}?text=${message}`;
+        window.open(whatsappUrl, '_blank');
+    }
+}
+
+// Inicializar la aplicación cuando el DOM esté listo
+document.addEventListener('DOMContentLoaded', () => {
+    new RaffleSystem();
+});
