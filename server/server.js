@@ -14,7 +14,9 @@ const Participant = require('./models/Participant'); // Importamos el nuevo mode
 
 
 const app = express();
-const PORT = 3000; // El puerto donde correrá nuestro servidor
+// Usamos el puerto que nos asigne Render (a través de process.env.PORT)
+// o el puerto 3000 si estamos en desarrollo local.
+const PORT = process.env.PORT || 3000;
 
 // --- Middlewares ---
 app.use(cors()); // Permite peticiones desde otros orígenes (tu frontend)
