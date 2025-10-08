@@ -96,8 +96,8 @@ app.post('/api/participants', async (req, res) => {
 
         res.status(201).json(newParticipant);
     } catch (error) {
-        console.error(`Error al actualizar la rifa ${req.params.id}:`, error);
-        res.status(400).json({ message: 'Error al actualizar la rifa.', error: error.message });
+        console.error('Error al crear el participante:', error);
+        res.status(400).json({ message: 'Error al crear el participante.', error: error.message });
     }
 });
 
