@@ -3,12 +3,14 @@
 // Importamos 'path' para construir rutas de archivo de forma segura
 const path = require('path');
 // Le decimos a dotenv que cargue el archivo .env que está en la misma carpeta que este script
-require('dotenv').config({ path: path.resolve(__dirname, '.env') });
+require('dotenv').config({ path: path.resolve(__dirname, '.env') }); 
 const express = require('express');
 const nodemailer = require('nodemailer');
+const fetch = require('node-fetch'); // Importamos node-fetch para usar fetch en el backend
 const cors = require('cors');
-const connectDB = require('./database'); // Importamos nuestra función de conexión
-const Raffle = require('./models/Raffle'); // Importamos nuestro modelo de Rifa
+const connectDB = require('./database'); // Importamos la función de conexión
+const Raffle = require('../Raffle.js'); // Corregimos la ruta para apuntar a la raíz del proyecto
+const DollarPrice = require('./models/DollarPrice'); // Importamos el modelo de DollarPrice
 
 const app = express();
 const PORT = 3000; // El puerto donde correrá nuestro servidor
@@ -33,6 +35,12 @@ const transporter = nodemailer.createTransport({
         pass: process.env.EMAIL_PASS, // Tu contraseña de aplicación desde .env
     },
 });
+
+// Polyfill para fetch si no está disponible globalmente en Node.js < 18
+// Esto asegura que `fetch` funcione en el backend.
+if (typeof globalThis.fetch === 'undefined') {
+    globalThis.fetch = require('node-fetch');
+}
 
 // --- Rutas de la API ---
 
@@ -78,25 +86,31 @@ app.put('/api/raffles/:id', async (req, res) => {
 
 // DELETE /api/raffles/:id - Eliminar una rifa
 app.delete('/api/raffles/:id', async (req, res) => {
-    // Esta ruta la implementaremos en el futuro si es necesaria
-    res.status(510).json({ message: 'La eliminación aún no está implementada en el backend.' });
-});
-
-// Nueva ruta para actuar como proxy para la API del dólar
-app.get('/api/dollar-price', async (req, res) => {
     try {
-        const apiResponse = await fetch('https://pydolarvenezuela-api.vercel.app/api/v1/dollar');
-        if (!apiResponse.ok) {
-            throw new Error(`Error al contactar la API externa: ${apiResponse.statusText}`);
+        const deletedRaffle = await Raffle.findByIdAndDelete(req.params.id);
+        if (!deletedRaffle) {
+            return res.status(404).json({ message: 'Rifa no encontrada para eliminar.' });
         }
-        const data = await apiResponse.json();
-        res.json(data);
+        res.json({ message: 'Rifa eliminada exitosamente.' });
     } catch (error) {
-        console.error('Error en el proxy de la tasa del dólar:', error);
-        res.status(500).json({ message: 'Error al obtener la tasa del dólar desde el servidor.' });
+        console.error(`Error al eliminar la rifa ${req.params.id}:`, error);
+        res.status(500).json({ message: 'Error del servidor al eliminar la rifa.' });
     }
 });
 
+// Ruta para la API del dólar: ahora solo lee de la base de datos.
+app.get('/api/dollar-price', async (req, res) => {
+    try {
+        const lastKnownPriceDoc = await DollarPrice.findOne();
+        const priceToReturn = lastKnownPriceDoc ? lastKnownPriceDoc.price : 0.00;
+        
+        // Devolver el precio en el formato que el frontend espera.
+        res.json({ monitors: { enparalelovzla: { price: priceToReturn } } });
+    } catch (error) {
+        console.error('Error en la ruta /api/dollar-price:', error);
+        res.status(500).json({ message: 'Error al obtener la tasa del dólar desde el servidor.' });
+    }
+});
 // La ruta que nuestro frontend llamará para enviar el correo
 app.post('/api/send-confirmation', async (req, res) => {
     // Obtenemos los datos que el frontend nos envió

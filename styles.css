@@ -1456,6 +1456,46 @@ input:checked + .slider:before {
         flex-direction: column; /* Apila los botones de acción en modales */
         gap: 15px;
     }
+
+    /* --- Estilos responsivos para las tablas de administración --- */
+    .admin-table thead {
+        display: none; /* Ocultamos los encabezados de la tabla */
+    }
+
+    .admin-table tr {
+        display: block;
+        margin-bottom: 15px;
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        overflow: hidden;
+    }
+
+    .admin-table td {
+        display: block;
+        text-align: right; /* Alineamos el contenido a la derecha */
+        padding-left: 50%; /* Dejamos espacio para la etiqueta */
+        position: relative;
+        border-bottom: 1px solid var(--border-color);
+    }
+
+    .admin-table td:last-child {
+        border-bottom: none;
+    }
+
+    .admin-table td::before {
+        content: attr(data-label); /* Mostramos la etiqueta del data-label */
+        position: absolute;
+        left: 15px;
+        width: calc(50% - 30px);
+        text-align: left;
+        font-weight: 600;
+        color: var(--text-secondary);
+    }
+
+    .admin-table .actions {
+        justify-content: flex-end; /* Alineamos los botones a la derecha */
+    }
 }
 
 /* Modal Styles */
@@ -1757,6 +1797,83 @@ input:checked + .slider:before {
     color: #e53e3e; /* Rojo para eliminar */
     transform: scale(1.1);
 }
+
+/* --- Panel de Administración --- */
+.admin-container h3 {
+    color: var(--text-secondary);
+    margin-bottom: 15px;
+    font-size: 1.5rem;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.table-responsive {
+    overflow-x: auto;
+}
+
+.admin-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 20px;
+    background-color: var(--item-bg);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+}
+
+.admin-table th, .admin-table td {
+    padding: 12px 15px;
+    text-align: left;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.admin-table th {
+    background-color: var(--item-bg-hover);
+    color: var(--text-secondary);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.admin-table th .sort-indicator {
+    margin-left: 5px;
+    color: var(--text-muted);
+}
+
+.admin-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.admin-table tbody tr:hover {
+    background-color: var(--item-bg-hover);
+}
+
+.admin-table .actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-start;
+}
+
+.btn-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: none;
+    background-color: var(--item-bg-hover);
+    color: var(--text-muted);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+}
+
+.btn-icon:hover {
+    color: white;
+    transform: scale(1.1);
+}
+.btn-icon.view:hover { background-color: var(--primary-color); }
+.btn-icon.edit:hover { background-color: #F59E0B; } /* Naranja */
+.btn-icon.delete:hover { background-color: #e53e3e; } /* Rojo */
 
 .payment-details p {
     margin-bottom: 5px;
