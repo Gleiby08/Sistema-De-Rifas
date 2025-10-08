@@ -62,10 +62,11 @@ class RaffleSystem {
 
     loadSettings() {
         const saved = localStorage.getItem('raffleSettings');
-        const defaults = { primaryColor: '#8B5CF6', theme: 'dark', pin: null, paymentMethods: ['Pago Móvil'], manualDollarPrice: null };
+        // El PIN ahora es fijo y no se puede cambiar desde la UI.
+        const defaults = { primaryColor: '#8B5CF6', theme: 'dark', pin: '2020', paymentMethods: ['Pago Móvil'], manualDollarPrice: null };
         const settings = saved ? JSON.parse(saved) : defaults;
-        // Asegurar que el tema exista en configuraciones antiguas
-        return { ...defaults, ...settings, theme: 'dark' }; // Forzar tema oscuro
+        // Forzar tema oscuro y el PIN por defecto, ignorando cualquier PIN guardado previamente.
+        return { ...defaults, ...settings, theme: 'dark', pin: '2020' };
     }
 
     // Event Listeners
@@ -200,10 +201,6 @@ class RaffleSystem {
                 this.saveColor(color);
             });
         });
-
-        // Configuración de PIN
-        document.getElementById('save-pin-btn').addEventListener('click', (e) => this.savePin(e.currentTarget));
-        document.getElementById('remove-pin-btn').addEventListener('click', (e) => this.removePin(e.currentTarget));
 
         // Configuración de Métodos de Pago
         document.getElementById('add-payment-method-btn').addEventListener('click', () => this.addPaymentMethodField());
@@ -1564,7 +1561,6 @@ class RaffleSystem {
         document.getElementById('primary-color-picker').value = this.settings.primaryColor;
         document.getElementById('color-value-display').textContent = this.settings.primaryColor;
         this.loadPaymentMethodsInterface();
-        this.updatePinInterface();
     }
 
     updateColor(color) {
@@ -1606,58 +1602,6 @@ class RaffleSystem {
 
     adjustColor(color, amount) {
         return '#' + color.replace(/^#/, '').replace(/../g, c => ('0'+Math.min(255, Math.max(0, parseInt(c, 16) + amount)).toString(16)).substr(-2));
-    }
-
-    // Funcionalidad de PIN
-    updatePinInterface() {
-        const removeBtn = document.getElementById('remove-pin-btn');
-        const pinInput = document.getElementById('pin-setting-input');
-        const confirmInput = document.getElementById('pin-confirm-input');
-
-        if (this.settings.pin) {
-            removeBtn.style.display = 'inline-flex';
-            pinInput.placeholder = "PIN actual configurado";
-            confirmInput.placeholder = "Introduce nuevo PIN si deseas cambiarlo";
-        } else {
-            removeBtn.style.display = 'none';
-            pinInput.placeholder = "Introduce un PIN de 4 dígitos";
-            confirmInput.placeholder = "Confirma el PIN";
-        }
-        pinInput.value = '';
-        confirmInput.value = '';
-    }
-
-    savePin(button) {
-        const pin = document.getElementById('pin-setting-input').value;
-        const confirmPin = document.getElementById('pin-confirm-input').value;
-
-        this.showLoading(button);
-        if (pin !== confirmPin) {
-            this.showToast('Los PINs no coinciden.', 'error');
-            return;
-        }
-
-        if (pin && !/^\d{4}$/.test(pin)) {
-            this.showToast('El PIN debe ser de 4 dígitos numéricos.', 'error');
-            return;
-        }
-
-        this.settings.pin = pin || null;
-        this.saveSettings();
-        this.isAuthenticated = false; // Requerir autenticación de nuevo si el PIN cambia
-        this.showToast(pin ? 'PIN guardado exitosamente.' : 'PIN eliminado.', 'success');
-        this.updatePinInterface();
-        this.hideLoading(button);
-    }
-
-    removePin(button) {
-        this.showLoading(button);
-        this.settings.pin = null;
-        this.saveSettings();
-        this.isAuthenticated = true; // Si se elimina el PIN, se considera autenticado
-        this.showToast('PIN de seguridad eliminado.', 'success');
-        this.updatePinInterface();
-        this.hideLoading(button);
     }
 
     openPinModal() {
