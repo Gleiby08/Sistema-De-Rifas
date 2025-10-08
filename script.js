@@ -1,7 +1,7 @@
 // Sistema de Rifas - JavaScript
 class RaffleSystem {
     constructor() {
-        this.apiBaseUrl = 'http://localhost:3000'; // URL base para la API
+        this.apiBaseUrl = ''; // URL base para la API (ruta relativa)
         this.raffles = this.loadRaffles();
         this.settings = this.loadSettings(); // Las configuraciones siguen en localStorage
         this.currentRaffle = null;
