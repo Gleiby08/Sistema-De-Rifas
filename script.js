@@ -1003,7 +1003,7 @@ class RaffleSystem {
             document.getElementById('payment-reference-input').value = '';
             document.getElementById('payment-screenshot-input').value = '';
             this.showToast(`Participante agregado como ${status === 'paid' ? 'Pagado' : 'Pendiente'}`, 'success');
-            this.sendEmailConfirmation(finalParticipant, this.currentRaffle);
+            this.sendEmailConfirmation(finalParticipant, this.currentRaffle, assignedNumbers);
             this.loadParticipants(this.currentRaffle._id, true); // Recargar participantes
         })
         .catch(error => {
@@ -1096,6 +1096,48 @@ class RaffleSystem {
         });
     }
 
+    async sendEmailConfirmation(participant, raffle, numbers) {
+        if (!participant.email) {
+            // No mostramos un toast, simplemente no hacemos nada si no hay correo.
+            console.log('Participante sin correo, no se envía confirmación.');
+            return;
+        }
+
+        // 1. Prepara el cuerpo de la petición para nuestro backend
+        const numbersListHTML = numbers.map(n => `<li><b>${n}</b></li>`).join('');
+        const emailData = {
+            to_email: participant.email,
+            participant_name: participant.name,
+            raffle_name: raffle.name,
+            numbers_list_html: numbersListHTML,
+        }
+
+        // 2. Llama a nuestra propia API en el backend
+        const apiUrl = `${this.apiBaseUrl}/api/send-confirmation`;
+
+        try {
+            this.showToast('Enviando correo de confirmación...', 'success');
+
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(emailData),
+            });
+
+            if (!response.ok) {
+                throw new Error(`Error del servidor: ${response.statusText}`);
+            }
+
+            this.showToast('Correo de confirmación enviado.', 'success');
+
+        } catch (error) {
+            console.error('Error al llamar a la API para enviar el correo:', error);
+            this.showToast('Error al enviar el correo de confirmación.', 'error');
+        }
+    }
+
     sendWinnerWhatsAppNotification(winnerData) {
         if (!winnerData.phone) {
             this.showToast('El ganador no tiene un número de teléfono para notificar.', 'warning');
@@ -1126,49 +1168,6 @@ class RaffleSystem {
         window.open(whatsappUrl, '_blank');
         this.showToast(`Abriendo WhatsApp para notificar a ${winnerData.name}...`, 'success');
     }
-
-    async sendEmailConfirmation(participant, raffle) {
-        if (!participant.email) {
-            // No mostramos un toast, simplemente no hacemos nada si no hay correo.
-            console.log('Participante sin correo, no se envía confirmación.');
-            return;
-        }
-
-        // 1. Prepara el cuerpo de la petición para nuestro backend
-        const numbersListHTML = participant.numbers.map(n => `<li><b>${n}</b></li>`).join('');
-        const emailData = {
-            to_email: participant.email,
-            participant_name: participant.name,
-            raffle_name: raffle.name,
-            numbers_list_html: numbersListHTML, // Corregido de 'numbers_list' a 'numbers_list_html'
-        };
-
-        // 2. Llama a nuestra propia API en el backend
-        const apiUrl = `${this.apiBaseUrl}/api/send-confirmation`;
-
-        try {
-            this.showToast('Enviando correo de confirmación...', 'success');
-
-            const response = await fetch(apiUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(emailData),
-            });
-
-            if (!response.ok) {
-                throw new Error(`Error del servidor: ${response.statusText}`);
-            }
-
-            this.showToast('Correo de confirmación enviado.', 'success');
-
-        } catch (error) {
-            console.error('Error al llamar a la API para enviar el correo:', error);
-            this.showToast('Error al enviar el correo de confirmación.', 'error');
-        }
-    }
-
 
 
     sendWhatsAppConfirmation(participant, raffle) {
