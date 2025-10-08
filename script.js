@@ -470,7 +470,9 @@ class RaffleSystem {
 
         // Si no hay precio manual, intentamos obtenerlo de la API
         try {
-            const response = await fetch('https://pydolarvenezuela-api.vercel.app/api/v1/dollar');
+            // Cambiamos la URL para que apunte a nuestro propio backend, que actuará como proxy.
+            // Como el frontend y el backend ahora se sirven desde el mismo origen, podemos usar una ruta relativa.
+            const response = await fetch('/api/dollar-price');
             if (!response.ok) throw new Error('Respuesta de red no fue OK');
             const data = await response.json();
             const parallelPrice = data.monitors?.enparalelovzla?.price;

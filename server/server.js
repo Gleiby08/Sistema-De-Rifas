@@ -35,6 +35,21 @@ const transporter = nodemailer.createTransport({
 
 // --- Rutas de la API ---
 
+// Nueva ruta para actuar como proxy para la API del dólar
+app.get('/api/dollar-price', async (req, res) => {
+    try {
+        const apiResponse = await fetch('https://pydolarvenezuela-api.vercel.app/api/v1/dollar');
+        if (!apiResponse.ok) {
+            throw new Error(`Error al contactar la API externa: ${apiResponse.statusText}`);
+        }
+        const data = await apiResponse.json();
+        res.json(data);
+    } catch (error) {
+        console.error('Error en el proxy de la tasa del dólar:', error);
+        res.status(500).json({ message: 'Error al obtener la tasa del dólar desde el servidor.' });
+    }
+});
+
 // La ruta que nuestro frontend llamará para enviar el correo
 app.post('/api/send-confirmation', async (req, res) => {
     // Obtenemos los datos que el frontend nos envió
