@@ -22,8 +22,8 @@
                 <button class="nav-btn" data-section="create-raffle">
                     <i class="fas fa-ticket-alt"></i> Crear Rifa
                 </button>
-                <button class="nav-btn" data-section="participants">
-                    <i class="fas fa-users"></i> Participantes
+                <button class="nav-btn" data-section="buy-ticket">
+                    <i class="fas fa-shopping-cart"></i> Comprar Ticket
                 </button>
                 <button class="nav-btn" data-section="draw">
                     <i class="fas fa-dice"></i> Sorteo
@@ -125,75 +125,64 @@
             </div>
         </section>
 
-        <!-- Participants Section -->
-        <section id="participants" class="section">
-            <div class="participants-container">
-                <h2><i class="fas fa-users"></i> Gestión de Participantes</h2>
-                
-                <div class="raffle-selector">
-                    <label for="select-raffle">Seleccionar Rifa:</label>
-                    <select id="select-raffle">
-                        <option value="">Selecciona una rifa</option>
+        <!-- Buy Ticket Section (Pública) -->
+        <section id="buy-ticket" class="section">
+            <div class="form-container">
+                <h2><i class="fas fa-shopping-cart"></i> Compra tu Ticket</h2>
+                <p class="description" style="text-align: center; margin-bottom: 20px;">Selecciona una rifa, llena tus datos y obtén tus números de la suerte.</p>
+
+                <div class="form-group">
+                    <label for="buy-raffle-select">Selecciona una Rifa Activa:</label>
+                    <select id="buy-raffle-select" class="raffle-selector-public">
+                        <option value="">Cargando rifas...</option>
                     </select>
-                    <button id="export-pdf-btn" class="btn btn-secondary" style="display: none;">
-                        <i class="fas fa-file-pdf"></i> Exportar a PDF
+                </div>
+
+                <!-- Contenedor para mostrar info de la rifa seleccionada -->
+                <div id="buy-raffle-info" class="raffle-info-public" style="display: none;"></div>
+
+                <form id="buy-ticket-form" class="form" style="display: none;">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="buy-participant-name">Nombre y Apellido</label>
+                            <input type="text" id="buy-participant-name" required placeholder="Tu nombre completo">
+                        </div>
+                        <div class="form-group">
+                            <label for="buy-participant-phone">Teléfono (WhatsApp)</label>
+                            <input type="tel" id="buy-participant-phone" placeholder="Tu número de contacto" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="buy-participant-email">Correo Electrónico (Opcional)</label>
+                        <input type="email" id="buy-participant-email" placeholder="Para recibir confirmación por correo">
+                    </div>
+                    
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="buy-number-quantity">Cantidad de Números</label>
+                            <input type="number" id="buy-number-quantity" min="1" placeholder="Ej: 5" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="buy-total-amount">Monto a Pagar ($)</label>
+                            <input type="text" id="buy-total-amount" readonly placeholder="$0.00">
+                        </div>
+                    </div>
+                    
+                    <!-- Términos y Condiciones -->
+                    <div class="form-group terms-group">
+                        <input type="checkbox" id="terms-checkbox">
+                        <label for="terms-checkbox">He leído y acepto los <a href="#" id="show-terms-btn">Términos y Condiciones</a>.</label>
+                    </div>
+
+                    <button type="submit" id="buy-ticket-submit-btn" class="btn btn-success btn-large" disabled>
+                        <i class="fas fa-arrow-right"></i> Continuar al Pago
                     </button>
-                </div>
-                
-                <div id="participant-search-container" class="participant-search-container" style="display: none;">
-                    <i class="fas fa-search"></i>
-                    <input type="text" id="participant-search" placeholder="Buscar por nombre o número...">
-                </div>
-
-                <div id="participants-content" class="participants-content">
-                    <p class="no-data">Selecciona una rifa para ver los participantes</p>
-                </div>
-                
-                <!-- Contenedor para el mensaje de rifa completa -->
-                <div id="raffle-full-message" style="display: none;"></div>
-
-                <div id="add-participant-form" class="add-participant-form" style="display: none;">
-                    <h3>Agregar Participante</h3>
-                    <form id="participant-form">
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label for="participant-name">Nombre</label>
-                                <input type="text" id="participant-name" required placeholder="Nombre y Apellido">
-                            </div>
-                            <div class="form-group">
-                                <label for="participant-phone">Teléfono</label>
-                                <input type="tel" id="participant-phone" placeholder="Número de teléfono" required>
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            <label for="participant-email">Correo Electrónico (Opcional)</label>
-                            <input type="email" id="participant-email" placeholder="correo@ejemplo.com">
-                        </div>
-                        
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label for="number-quantity">Cantidad de Números</label>
-                                <input type="number" id="number-quantity" min="1" placeholder="Ej: 5" required>
-                                <small>Los números se asignarán al azar.</small>
-                            </div>
-                            <div class="form-group">
-                                <label for="total-amount">Monto Total</label>
-                                <input type="number" id="total-amount" min="0" step="0.01" readonly>
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            <label for="participant-payment-method">Método de Pago</label>
-                            <select id="participant-payment-method" required>
-                            </select>
-                        </div>
-                        
-                        <button type="submit" class="btn btn-success">
-                            <i class="fas fa-user-plus"></i> Agregar Participante
-                        </button>
-                    </form>
-                </div>
+                </form>
             </div>
         </section>
+
+        <!-- Participants Section -->
+        <section id="participants" class="section"></section>
 
         <!-- Draw Section -->
         <section id="draw" class="section">
@@ -287,18 +276,6 @@
 
                 <div class="form-container">
                     <div class="form-group">
-                        <label>Tema de la Aplicación</label>
-                        <p class="description">Elige entre un tema claro (predeterminado) o un tema oscuro.</p>
-                        <div class="theme-switcher">
-                            <i class="fas fa-sun"></i>
-                            <label class="switch">
-                                <input type="checkbox" id="theme-toggle">
-                                <span class="slider round"></span>
-                            </label>
-                            <i class="fas fa-moon"></i>
-                        </div>
-                    </div>
-                    <div class="form-group">
                         <label for="primary-color-picker">Color Principal</label>
                         <p class="description">Elige el color principal para la interfaz. Esto afectará los botones, gradientes y otros elementos destacados.</p>
                         <div class="color-picker-wrapper">
@@ -361,10 +338,29 @@
                 </div>
 
                 <div class="admin-section">
-                    <h3><i class="fas fa-users"></i> Gestión de Participantes Global</h3>
-                    <input type="text" id="admin-participant-search" class="form-control" placeholder="Buscar participante por nombre, rifa, teléfono...">
-                    <div id="admin-participants-list" class="table-responsive">
-                        <!-- La tabla de participantes se generará aquí -->
+                    <h3><i class="fas fa-users"></i> Gestión de Participantes</h3>
+                    <div class="participants-container">
+                        <div class="raffle-selector">
+                            <label for="select-raffle">Seleccionar Rifa:</label>
+                            <select id="select-raffle">
+                                <option value="">Selecciona una rifa</option>
+                            </select>
+                            <button id="export-pdf-btn" class="btn btn-secondary" style="display: none;">
+                                <i class="fas fa-file-pdf"></i> Exportar a PDF
+                            </button>
+                        </div>
+                        
+                        <div id="participant-search-container" class="participant-search-container" style="display: none;">
+                            <i class="fas fa-search"></i>
+                            <input type="text" id="participant-search" placeholder="Buscar por nombre o número...">
+                        </div>
+        
+                        <div id="participants-content" class="participants-content">
+                            <p class="no-data">Selecciona una rifa para ver los participantes</p>
+                        </div>
+                        
+                        <!-- Contenedor para el mensaje de rifa completa -->
+                        <div id="raffle-full-message" style="display: none;"></div>
                     </div>
                 </div>
             </div>
@@ -423,6 +419,21 @@
             <div class="modal-actions">
                 <button id="cancel-delete-btn" class="btn btn-secondary">Cancelar</button>
                 <button id="confirm-delete-btn" class="btn btn-danger">Eliminar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Participant Confirmation Modal -->
+    <div id="delete-participant-confirm-modal" class="modal">
+        <div class="modal-header">
+            <h2><i class="fas fa-exclamation-triangle"></i> Confirmar Eliminación</h2>
+        </div>
+        <div class="modal-body">
+            <p>¿Estás seguro de que quieres eliminar al participante "<strong id="delete-participant-name"></strong>"?</p>
+            <p class="warning-text">Se eliminarán sus datos y los números que tenía asignados. Esta acción no se puede deshacer.</p>
+            <div class="modal-actions">
+                <button id="cancel-delete-participant-btn" class="btn btn-secondary">Cancelar</button>
+                <button id="confirm-delete-participant-btn" class="btn btn-danger">Eliminar</button>
             </div>
         </div>
     </div>
@@ -544,6 +555,34 @@
             </form>
         </div>
     </div>
+
+    <!-- Terms and Conditions Modal -->
+    <div id="terms-modal" class="modal">
+        <div class="modal-header">
+            <h2><i class="fas fa-file-contract"></i> Términos y Condiciones</h2>
+            <button id="close-terms-modal-btn" class="close-modal-btn">&times;</button>
+        </div>
+        <div class="modal-body">
+            <h4>1. Participación</h4>
+            <p>Al comprar un ticket, el participante acepta todos los términos y condiciones aquí descritos. Es responsabilidad del participante proporcionar información de contacto verídica y actualizada (nombre, teléfono).</p>
+
+            <h4>2. Asignación de Números</h4>
+            <p>Los números se asignan de forma aleatoria por el sistema al momento de confirmar la compra. No es posible elegir números específicos.</p>
+
+            <h4>3. Pagos</h4>
+            <p>El pago debe realizarse a través de los métodos indicados. La participación solo se confirma una vez que el pago ha sido verificado. Los participantes registrados como "Pendiente" deben completar su pago antes de la fecha del sorteo para ser incluidos.</p>
+
+            <h4>4. Sorteo y Ganadores</h4>
+            <p>El sorteo se realizará en la fecha y hora estipuladas. Los ganadores serán seleccionados de forma aleatoria entre todos los participantes con pago confirmado. Los resultados son finales e inapelables.</p>
+
+            <h4>5. Notificación y Entrega de Premios</h4>
+            <p>Los ganadores serán notificados a través de los datos de contacto proporcionados. Se coordinará la entrega del premio directamente con cada ganador.</p>
+
+            <h4>6. Cancelación y Reembolsos</h4>
+            <p>No se realizarán reembolsos por tickets comprados. Si la rifa se cancela por motivos de fuerza mayor, se informará a los participantes sobre los pasos a seguir.</p>
+        </div>
+    </div>
+
 
     <!-- Toast Notifications -->
     <div id="toast-container" class="toast-container"></div>

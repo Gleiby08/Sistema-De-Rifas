@@ -6,20 +6,6 @@ const PrizeSchema = new mongoose.Schema({
     image: { type: String, default: null } // Guardaremos la imagen como una URL base64
 });
 
-// Sub-esquema para los participantes
-const ParticipantSchema = new mongoose.Schema({
-    name: { type: String, required: true },
-    phone: { type: String, required: true },
-    email: { type: String },
-    numbers: [{ type: Number }],
-    amount: { type: Number, required: true },
-    paymentMethod: { type: String, required: true },
-    status: { type: String, enum: ['paid', 'pending'], default: 'pending' },
-    referenceNumber: { type: String },
-    paymentScreenshot: { type: String }, // URL base64
-    registeredAt: { type: Date, default: Date.now }
-});
-
 // Sub-esquema para los ganadores
 const WinnerSchema = new mongoose.Schema({
     prizeDescription: { type: String, required: true },
@@ -43,7 +29,10 @@ const RaffleSchema = new mongoose.Schema({
     ticketPrice: { type: Number, default: 0 },
     maxNumbers: { type: Number, default: 100 },
     drawDate: { type: Date },
-    participants: [ParticipantSchema],
+    participants: [{ 
+        type: mongoose.Schema.Types.ObjectId, 
+        ref: 'Participant' 
+    }],
     soldNumbers: [{ type: Number }],
     isCompleted: { type: Boolean, default: false },
     winners: [WinnerSchema],

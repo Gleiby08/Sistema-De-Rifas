@@ -1,13 +1,14 @@
 // Sistema de Rifas - JavaScript
 class RaffleSystem {
     constructor() {
-        this.apiBaseUrl = ''; // URL base para la API (ruta relativa)
+        this.apiBaseUrl = 'http://localhost:3000'; // URL base para la API (desarrollo local)
         this.raffles = this.loadRaffles();
         this.settings = this.loadSettings(); // Las configuraciones siguen en localStorage
         this.currentRaffle = null;
         this.editingRaffleId = null;
         this.deletingRaffleId = null;
         this.resettingRaffleId = null;
+        this.deletingParticipantId = null; // Para saber qué participante eliminar
         this.isAuthenticated = false; // Controla si el usuario ya ingresó el PIN
         this.countdownInterval = null; // Para el temporizador de cuenta regresiva
         this.pendingParticipant = null; // Guarda los datos del participante antes de confirmar el pago
@@ -22,8 +23,7 @@ class RaffleSystem {
         this.setupEventListeners();
         this.applySettings();
         await this.loadRafflesFromDB(); // Cargar rifas desde la base de datos
-        await this.fetchDollarPrice(); // Obtener precio del dólar al iniciar
-        this.populatePaymentMethodSelector(); // Cargar métodos de pago al inicio
+        this.fetchDollarPrice(); // Obtener precio del dólar al iniciar
     }
 
     // Almacenamiento Local
@@ -58,10 +58,10 @@ class RaffleSystem {
 
     loadSettings() {
         const saved = localStorage.getItem('raffleSettings');
-        const defaults = { primaryColor: '#8B5CF6', theme: 'light', pin: null, paymentMethods: ['Pago Móvil'], manualDollarPrice: null };
+        const defaults = { primaryColor: '#8B5CF6', theme: 'dark', pin: null, paymentMethods: ['Pago Móvil'], manualDollarPrice: null };
         const settings = saved ? JSON.parse(saved) : defaults;
         // Asegurar que el tema exista en configuraciones antiguas
-        return { ...defaults, ...settings };
+        return { ...defaults, ...settings, theme: 'dark' }; // Forzar tema oscuro
     }
 
     // Event Listeners
@@ -101,10 +101,26 @@ class RaffleSystem {
             this.loadParticipants(e.target.value);
         });
 
-        // Formulario de participante
-        document.getElementById('participant-form').addEventListener('submit', (e) => {
+        // Formulario de comprar ticket (público)
+        document.getElementById('buy-ticket-form').addEventListener('submit', (e) => {
             e.preventDefault();
-            this.addParticipant(e.target.querySelector('button[type="submit"]'));
+            this.initiatePurchase();
+        });
+
+        // Selector de rifa en la sección de compra
+        document.getElementById('buy-raffle-select').addEventListener('change', (e) => {
+            this.displayRaffleInfoForPurchase(e.target.value);
+        });
+
+        // Checkbox de términos y condiciones
+        document.getElementById('terms-checkbox').addEventListener('change', (e) => {
+            document.getElementById('buy-ticket-submit-btn').disabled = !e.target.checked;
+        });
+
+        // Enlace para mostrar modal de términos
+        document.getElementById('show-terms-btn').addEventListener('click', (e) => {
+            e.preventDefault();
+            this.openTermsModal();
         });
 
         // Selector de rifa en sorteo
@@ -137,9 +153,9 @@ class RaffleSystem {
             }
         });
 
-        // Cálculo automático del monto
-        document.getElementById('number-quantity').addEventListener('input', () => {
-            this.calculateAmount();
+        // Cálculo automático del monto en la sección de compra
+        document.getElementById('buy-number-quantity').addEventListener('input', () => {
+            this.calculatePurchaseAmount();
         });
 
         // Clic en rifa reciente del dashboard
@@ -179,12 +195,6 @@ class RaffleSystem {
                 this.updateColor(color);
                 this.saveColor(color);
             });
-        });
-
-        // Interruptor de tema
-        document.getElementById('theme-toggle').addEventListener('change', (e) => {
-            const theme = e.target.checked ? 'dark' : 'light';
-            this.saveTheme(theme);
         });
 
         // Configuración de PIN
@@ -236,25 +246,43 @@ class RaffleSystem {
         document.getElementById('register-pending-btn').addEventListener('click', () => this.saveParticipant('pending'));
         document.getElementById('confirm-payment-btn').addEventListener('click', () => this.saveParticipant('paid'));
 
-        // Delegación de evento para cambiar estado de participante
+        // Delegación de eventos en la lista de participantes (Admin)
         document.getElementById('participants-content').addEventListener('click', (e) => {
-            const toggleBtn = e.target.closest('.btn-toggle-status');
-            if (toggleBtn) {
-                const participantId = toggleBtn.closest('.participant-item').dataset.participantId;
-                this.toggleParticipantStatus(participantId);
-                return; // Evitar que se disparen otros eventos
-            }
-
             const editBtn = e.target.closest('.btn-edit-participant');
             if (editBtn) {
                 const participantId = editBtn.closest('.participant-item').dataset.participantId;
                 this.openEditParticipantModal(participantId);
+            }
+
+            const deleteBtn = e.target.closest('.btn-delete-participant');
+            if (deleteBtn) {
+                const participantId = deleteBtn.closest('.participant-item').dataset.participantId;
+                this.openDeleteParticipantModal(participantId);
+            }
+        });
+
+        // Delegación de evento para cambiar estado de participante (en Historial y Admin)
+        document.body.addEventListener('click', (e) => {
+            const toggleBtn = e.target.closest('.btn-toggle-status');
+            if (toggleBtn) {
+                const participantId = toggleBtn.dataset.participantId;
+                const raffleId = toggleBtn.dataset.raffleId;
+                if (participantId && raffleId) {
+                    this.toggleParticipantStatus(raffleId, participantId);
+                }
             }
         });
 
         // Modal de edición de participante
         document.getElementById('close-edit-participant-modal-btn').addEventListener('click', () => this.closeCurrentModal());
         document.getElementById('edit-participant-form').addEventListener('submit', (e) => this.updateParticipant(e));
+
+        // Modal de eliminación de participante
+        document.getElementById('cancel-delete-participant-btn').addEventListener('click', () => this.closeCurrentModal());
+        document.getElementById('confirm-delete-participant-btn').addEventListener('click', () => this.deleteParticipant());
+
+        // Modal de Términos y Condiciones
+        document.getElementById('close-terms-modal-btn').addEventListener('click', () => this.closeCurrentModal());
 
         // Edición manual del dólar
         document.getElementById('edit-dollar-btn').addEventListener('click', () => this.handleProtectedAction(() => this.toggleDollarEdit(true)));
@@ -266,11 +294,9 @@ class RaffleSystem {
 
         // Botón de Soporte WhatsApp
         document.getElementById('support-btn').addEventListener('click', () => this.openSupportChat());
-        // Búsqueda en panel de admin
-        document.getElementById('admin-participant-search').addEventListener('input', (e) => this.renderAdminPanel(e.target.value));
 
         // Ordenamiento de tabla en panel de admin
-        document.getElementById('admin-participants-list').addEventListener('click', (e) => {
+        document.getElementById('participants-content').addEventListener('click', (e) => {
             const header = e.target.closest('th[data-sort]');
             if (header) {
                 this.handleAdminSort(header.dataset.sort);
@@ -281,7 +307,7 @@ class RaffleSystem {
 
     // Navegación
     handleSectionSwitch(sectionId) {
-        const protectedSections = ['create-raffle', 'draw', 'settings', 'payment-history', 'admin'];
+        const protectedSections = ['create-raffle', 'draw', 'settings', 'payment-history', 'admin']; // 'buy-ticket' no está aquí
         
         // Si la sección no está protegida o no hay PIN configurado, cambiar directamente.
         if (!protectedSections.includes(sectionId) || !this.settings.pin) {
@@ -332,14 +358,14 @@ class RaffleSystem {
         // Actualizar datos según la sección
         if (sectionId === 'dashboard') {
             this.updateDashboard();
-        } else if (sectionId === 'participants') {
-            this.updateRaffleSelectors();
         } else if (sectionId === 'draw') {
             this.updateRaffleSelectors();
         } else if (sectionId === 'payment-history') {
             this.renderPaymentHistory();
         } else if (sectionId === 'settings') {
             this.loadSettingsInterface();
+        } else if (sectionId === 'buy-ticket') {
+            this.updateRaffleSelectors(); // Reutilizamos para poblar el selector de compra
         } else if (sectionId === 'admin') {
             this.renderAdminPanel();
         }
@@ -506,31 +532,18 @@ class RaffleSystem {
         this.displayLatestWinner();
     }
 
-    async fetchDollarPrice() {
+    fetchDollarPrice() {
         const dollarPriceEl = document.getElementById('dollar-price-display');
-        dollarPriceEl.textContent = 'Cargando...';
 
         // Si hay un precio manual, lo usamos y no consultamos la API
         if (this.settings.manualDollarPrice) {
             dollarPriceEl.textContent = `Bs. ${this.settings.manualDollarPrice}`;
-            return;
-        }
-
-        // Si no hay precio manual, intentamos obtenerlo de la API
-        try {
-            // Cambiamos la URL para que apunte a nuestro propio backend, que actuará como proxy.
-            // Como el frontend y el backend ahora se sirven desde el mismo origen, podemos usar una ruta relativa.
-            const response = await fetch(`${this.apiBaseUrl}/api/dollar-price`);
-            if (!response.ok) throw new Error('Respuesta de red no fue OK');
-            const data = await response.json();
-            const parallelPrice = data.monitors?.enparalelovzla?.price;
-
-            if (parallelPrice) dollarPriceEl.textContent = `Bs. ${parallelPrice}`;
-            else dollarPriceEl.textContent = 'No disponible';
-
-        } catch (error) {
-            console.error('Error al obtener el precio del dólar:', error);
-            dollarPriceEl.textContent = 'Error';
+        } else {
+            // Si no hay precio manual, mostramos un mensaje para que se configure.
+            dollarPriceEl.innerHTML = `
+                <span style="font-size: 1.5rem; font-weight: normal; cursor: pointer;" onclick="raffleApp.handleProtectedAction(() => raffleApp.toggleDollarEdit(true))">
+                    Establecer tasa <i class="fas fa-edit" style="font-size: 1rem;"></i>
+                </span>`;
         }
     }
 
@@ -552,7 +565,7 @@ class RaffleSystem {
 
         if (!price.trim() || isNaN(priceValue)) {
             // Si el campo está vacío, eliminamos el precio manual y volvemos a la API
-            this.settings.manualDollarPrice = null;
+            this.settings.manualDollarPrice = null; // Eliminar el precio manual
             this.showToast('Precio manual eliminado. Se usará la tasa de la API.', 'success');
         } else if (priceValue > 0) {
             this.settings.manualDollarPrice = priceValue.toFixed(2);
@@ -671,14 +684,14 @@ class RaffleSystem {
 
     // Navegación directa a participantes
     goToRaffleParticipants(raffleId) {
-        this.switchSection('participants');
+        this.switchSection('admin');
         document.getElementById('select-raffle').value = raffleId;
-        this.loadParticipants(raffleId);
+        this.loadParticipants(raffleId, true);
     }
 
     // Selectores de rifa
     updateRaffleSelectors() {
-        const selectors = ['select-raffle', 'draw-raffle-select'];
+        const selectors = ['select-raffle', 'draw-raffle-select', 'buy-raffle-select'];
         
         selectors.forEach(selectorId => {
             const selector = document.getElementById(selectorId);
@@ -687,6 +700,10 @@ class RaffleSystem {
             selector.innerHTML = '<option value="">Selecciona una rifa</option>';
             
             this.raffles.forEach(raffle => {
+                // Solo mostrar rifas activas en el selector de compra
+                if (selectorId === 'buy-raffle-select' && raffle.isCompleted) {
+                    return;
+                }
                 const option = document.createElement('option');
                 option.value = raffle._id;
                 option.textContent = `${raffle.name} (${raffle.participants.length} participantes)`;
@@ -700,18 +717,85 @@ class RaffleSystem {
         });
     }
 
-    // Participantes
-    loadParticipants(raffleId) {
+    // Lógica para la sección de Compra de Tickets (Pública)
+    displayRaffleInfoForPurchase(raffleId) {
+        const infoContainer = document.getElementById('buy-raffle-info');
+        const buyForm = document.getElementById('buy-ticket-form');
         const raffle = this.raffles.find(r => r._id === raffleId);
+
+        if (!raffle) {
+            infoContainer.style.display = 'none';
+            buyForm.style.display = 'none';
+            return;
+        }
+
+        this.currentRaffle = raffle; // Establecer la rifa actual para el cálculo
+
+        const prizesHTML = raffle.prizes.map(p => `<li>${p.description}</li>`).join('');
+        const soldOut = raffle.soldNumbers.length >= raffle.maxNumbers;
+
+        infoContainer.innerHTML = `
+            <h4>${raffle.name}</h4>
+            <p><strong>Precio por número:</strong> $${raffle.ticketPrice.toFixed(2)}</p>
+            <ul><strong>Premios:</strong>${prizesHTML}</ul>
+            ${soldOut ? '<p class="sold-out-message">¡Agotado! Todos los números han sido vendidos.</p>' : ''}
+        `;
+
+        infoContainer.style.display = 'block';
+        buyForm.style.display = soldOut ? 'none' : 'block';
+
+        // Limpiar y recalcular el monto
+        document.getElementById('buy-number-quantity').value = '';
+        this.calculatePurchaseAmount();
+    }
+
+    calculatePurchaseAmount() {
+        const quantityText = document.getElementById('buy-number-quantity').value;
+        const quantity = parseInt(quantityText) || 0;
+        const ticketPrice = this.currentRaffle ? this.currentRaffle.ticketPrice : 0;
+        const totalAmount = quantity * ticketPrice;
+        
+        document.getElementById('buy-total-amount').value = `$${totalAmount.toFixed(2)}`;
+    }
+
+    initiatePurchase() {
+        // Validar que los términos y condiciones han sido aceptados
+        if (!document.getElementById('terms-checkbox').checked) {
+            this.showToast('Debes aceptar los Términos y Condiciones para continuar.', 'error');
+            return;
+        }
+
+        // Esta función es un puente hacia addParticipant, pero leyendo desde el formulario público
+        const formFields = {
+            name: document.getElementById('buy-participant-name').value,
+            phone: document.getElementById('buy-participant-phone').value,
+            email: document.getElementById('buy-participant-email').value,
+            quantity: document.getElementById('buy-number-quantity').value,
+            amount: document.getElementById('buy-total-amount').value.replace('$', ''),
+            paymentMethod: 'Por definir en modal' // Se define en el modal de pago
+        };
+
+        this.addParticipant(formFields, true); // El `true` indica que es una compra pública
+    }
+
+    // Participantes
+    loadParticipants(raffleId, fromGoTo = false) {
+        const raffle = this.raffles.find(r => r._id === raffleId); // eslint-disable-line
         const participantsContent = document.getElementById('participants-content');
         const addParticipantForm = document.getElementById('add-participant-form');
         const exportBtn = document.getElementById('export-pdf-btn');
         const raffleFullMessage = document.getElementById('raffle-full-message');
         const searchContainer = document.getElementById('participant-search-container');
 
+        // Si no venimos de un clic directo, y la sección de admin no está activa, no hacemos nada.
+        // Esto evita que se carguen participantes al cambiar a otra sección como "Sorteo".
+        if (!fromGoTo && !document.getElementById('admin').classList.contains('active')) {
+            return;
+        }
+
         if (!raffle) {
             participantsContent.innerHTML = '<p class="no-data">Selecciona una rifa para ver los participantes</p>';
-            addParticipantForm.style.display = 'none';
+            if (addParticipantForm) addParticipantForm.style.display = 'none';
             exportBtn.style.display = 'none';
             searchContainer.style.display = 'none';
             raffleFullMessage.style.display = 'none';
@@ -730,16 +814,16 @@ class RaffleSystem {
                 participantsContent.innerHTML = '<p class="no-data">No hay participantes registrados</p>';
             } else {
                 searchContainer.style.display = 'block';
-                this.renderParticipants(raffle.participants);
+                this.renderParticipants(raffle.participants, raffle._id);
             }
     
             // Ocultar formulario si la rifa está llena
             if (raffle.soldNumbers.length >= raffle.maxNumbers) {
-                addParticipantForm.style.display = 'none';
+                if (addParticipantForm) addParticipantForm.style.display = 'none';
                 raffleFullMessage.innerHTML = '<p class="no-data" style="border-color: #38a169; color: #38a169;"><i class="fas fa-check-circle"></i> ¡Esta rifa ha vendido todos sus tickets!</p>';
                 raffleFullMessage.style.display = 'block';
             } else {
-                addParticipantForm.style.display = 'block';
+                if (addParticipantForm) addParticipantForm.style.display = 'block';
                 raffleFullMessage.style.display = 'none';
             }
             exportBtn.style.display = 'inline-flex';
@@ -747,7 +831,7 @@ class RaffleSystem {
         }, 200); // 200ms es suficiente para que el efecto sea visible
     }
 
-    renderParticipants(participants) {
+    renderParticipants(participants, raffleId) {
         const participantsContent = document.getElementById('participants-content');
         if (participants.length === 0) {
             participantsContent.innerHTML = '<p class="no-data">No se encontraron participantes con ese criterio.</p>';
@@ -756,29 +840,30 @@ class RaffleSystem {
 
         participantsContent.innerHTML = `
             <div class="participants-list">
-                ${participants.map((p, index) => this.createParticipantHTML(p, index)).join('')}
+                ${participants.map((p, index) => this.createParticipantHTML(p, raffleId, index)).join('')}
             </div>
         `;
     }
 
-    addParticipant() {
+    addParticipant(data, isPublicPurchase = false) {
         if (!this.currentRaffle) {
             this.showToast('Selecciona una rifa primero', 'error');
             return;
         }
+
+        // Solo se pueden agregar participantes desde la compra pública ahora
+        if (!isPublicPurchase) return;
+
+        // Datos vienen del objeto `data`
+        let { name, phone, email, quantity, amount, paymentMethod } = data;
+        quantity = parseInt(quantity);
+        amount = parseFloat(amount);
 
         // Verificar si la rifa ya está al 100%
         if (this.currentRaffle.soldNumbers.length >= this.currentRaffle.maxNumbers) {
             this.showToast('¡Rifa completa! Ya se han vendido todos los tickets.', 'warning');
             return;
         }
-
-        const name = document.getElementById('participant-name').value;
-        const phone = document.getElementById('participant-phone').value;
-        const email = document.getElementById('participant-email').value;
-        const quantity = parseInt(document.getElementById('number-quantity').value);
-        const amount = parseFloat(document.getElementById('total-amount').value) || 0;
-        const paymentMethod = document.getElementById('participant-payment-method').value;
 
         // Validaciones
         if (!name.trim()) {
@@ -809,11 +894,6 @@ class RaffleSystem {
             return;
         }
 
-        if (!paymentMethod) {
-            this.showToast('Debes seleccionar un método de pago', 'error');
-            return;
-        }
-
         // Obtener números disponibles
         const availableNumbers = [];
         for (let i = 1; i <= this.currentRaffle.maxNumbers; i++) {
@@ -829,13 +909,13 @@ class RaffleSystem {
 
         // Crear participante
         this.pendingParticipant = {
-            id: Date.now().toString(),
+            raffle: this.currentRaffle._id, // Añadir la referencia a la rifa
             name: name.trim(),
             phone: phone.trim(),
             email: email.trim(),
             quantity: quantity, // Guardamos la cantidad, los números se asignarán al guardar
             amount: amount,
-            paymentMethod: paymentMethod,
+            paymentMethod: isPublicPurchase ? 'Pago Móvil' : paymentMethod, // Asumimos Pago Móvil para compras públicas
             registeredAt: new Date().toISOString()
         };
 
@@ -888,29 +968,34 @@ class RaffleSystem {
         };
         delete finalParticipant.quantity;
 
-        // Agregar participante y números vendidos
-        this.currentRaffle.participants.push(finalParticipant);
-        this.currentRaffle.soldNumbers.push(...assignedNumbers);
-        
-        // Actualizar la rifa en la base de datos
-        fetch(`${this.apiBaseUrl}/api/raffles/${this.currentRaffle._id}`, {
-            method: 'PUT',
+        // Crear el participante en su propia colección
+        fetch(`${this.apiBaseUrl}/api/participants`, {
+            method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(this.currentRaffle)
+            body: JSON.stringify(finalParticipant)
         })
         .then(response => {
             if (!response.ok) {
-                // Si falla, revertimos los cambios en el frontend para mantener la consistencia
-                this.currentRaffle.participants.pop();
-                this.currentRaffle.soldNumbers.splice(this.currentRaffle.soldNumbers.length - assignedNumbers.length, assignedNumbers.length);
-                throw new Error('Error al guardar el participante en la base de datos.');
+                return response.json().then(err => { throw new Error(err.message || 'Error al guardar el participante.') });
             }
             return response.json();
         })
-        .then(updatedRaffle => {
-            // Éxito: Actualizar la interfaz y enviar notificaciones
-            this.loadParticipants(this.currentRaffle._id);
-            this.clearParticipantForm();
+        .then(newParticipant => {
+            // Actualizar la rifa para añadir los números vendidos
+            this.currentRaffle.soldNumbers.push(...assignedNumbers);
+            this.currentRaffle.participants.push(newParticipant); // Añadir el nuevo participante a la lista local
+            
+            return fetch(`${this.apiBaseUrl}/api/raffles/${this.currentRaffle._id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ soldNumbers: this.currentRaffle.soldNumbers }) // Solo enviamos los números vendidos
+            });
+        })
+        .then(response => {
+            if (!response.ok) throw new Error('Error al actualizar los números vendidos de la rifa.');
+            // Limpiar formularios y actualizar UI
+            document.getElementById('buy-ticket-form').reset();
+            document.getElementById('buy-total-amount').value = '$0.00';
             this.updateDashboard();
             this.closeCurrentModal();
             this.pendingParticipant = null;
@@ -918,6 +1003,7 @@ class RaffleSystem {
             document.getElementById('payment-screenshot-input').value = '';
             this.showToast(`Participante agregado como ${status === 'paid' ? 'Pagado' : 'Pendiente'}`, 'success');
             this.sendEmailConfirmation(finalParticipant, this.currentRaffle);
+            this.loadParticipants(this.currentRaffle._id, true); // Recargar participantes
         })
         .catch(error => {
             this.showToast(error.message, 'error');
@@ -927,21 +1013,7 @@ class RaffleSystem {
         });
     }
 
-    calculateAmount() {
-        const quantityText = document.getElementById('number-quantity').value;
-        const quantity = parseInt(quantityText) || 0;
-        const ticketPrice = this.currentRaffle ? this.currentRaffle.ticketPrice : 0;
-        const totalAmount = quantity * ticketPrice;
-        
-        document.getElementById('total-amount').value = totalAmount.toFixed(2);
-    }
-
-    clearParticipantForm() {
-        document.getElementById('participant-form').reset();
-        document.getElementById('total-amount').value = '';
-    }
-
-    createParticipantHTML(participant, index = 0) {
+    createParticipantHTML(participant, raffleId, index = 0) {
         const statusBadge = participant.status === 'paid'
             ? '<span class="status-badge paid">Pagado</span>'
             : '<span class="status-badge pending">Pendiente</span>';
@@ -966,11 +1038,14 @@ class RaffleSystem {
                     ${participant.numbers.map(num => `<span class="number-badge">${num}</span>`).join('')}
                 </div>
                 <div class="participant-actions">
-                    <button class="btn-toggle-status ${participant.status === 'paid' ? 'pending' : 'paid'}" title="Cambiar a ${participant.status === 'paid' ? 'Pendiente' : 'Pagado'}">
+                    <button class="btn-toggle-status ${participant.status === 'paid' ? 'pending' : 'paid'}" data-raffle-id="${raffleId}" data-participant-id="${participant._id}" title="Cambiar a ${participant.status === 'paid' ? 'Pendiente' : 'Pagado'}">
                         <i class="fas fa-exchange-alt"></i>
                     </button>
                     <button class="btn-edit-participant" title="Editar Participante">
                         <i class="fas fa-edit"></i>
+                    </button>
+                    <button class="btn-delete-participant" title="Eliminar Participante">
+                        <i class="fas fa-trash-alt"></i>
                     </button>
                 </div>
             </div>
@@ -985,28 +1060,32 @@ class RaffleSystem {
             reader.readAsDataURL(file);
         });
     }
+    
+    toggleParticipantStatus(raffleId, participantId) {
+        const raffle = this.raffles.find(r => r._id === raffleId);
+        if (!raffle) return;
 
-    toggleParticipantStatus(participantId) {
-        if (!this.currentRaffle) return;
-
-        const participant = this.currentRaffle.participants.find(p => p._id === participantId);
+        const participant = raffle.participants.find(p => p._id === participantId);
         if (!participant) return;
 
         // Cambiar el estado y actualizar en la DB
         const newStatus = participant.status === 'paid' ? 'pending' : 'paid';
         participant.status = newStatus;
 
-        fetch(`${this.apiBaseUrl}/api/raffles/${this.currentRaffle._id}`, {
+        // Llamamos a la nueva ruta dedicada para actualizar participantes
+        fetch(`${this.apiBaseUrl}/api/participants/${participantId}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(this.currentRaffle)
+            body: JSON.stringify({ status: newStatus }) // Enviamos solo el campo que cambió
         })
         .then(response => {
             if (!response.ok) throw new Error('Error al actualizar el estado.');
-            // Actualizar solo la tarjeta del participante modificado para una mejor experiencia
-            const participantElement = document.querySelector(`.participant-item[data-participant-id="${participantId}"]`);
-            if (participantElement) {
-                participantElement.outerHTML = this.createParticipantHTML(participant);
+            // Recargar las vistas donde se muestra el estado
+            if (document.getElementById('admin').classList.contains('active')) {
+                this.loadParticipants(raffleId, true);
+            }
+            if (document.getElementById('payment-history').classList.contains('active')) {
+                this.renderPaymentHistory();
             }
             this.showToast(`Estado del participante cambiado a "${newStatus}"`, 'success');
         })
@@ -1329,6 +1408,13 @@ class RaffleSystem {
         this.currentRaffle.isCompleted = true;
         this.currentRaffle.completedAt = new Date().toISOString();
     
+        // Obtenemos los IDs de los participantes para eliminarlos
+        const participantIdsToDelete = this.currentRaffle.participants.map(p => p._id);
+
+        // Vaciamos las listas en el objeto local
+        this.currentRaffle.participants = []; // Array de IDs
+        this.currentRaffle.soldNumbers = []; // Array de números
+
         // Guardar el resultado en la base de datos
         fetch(`${this.apiBaseUrl}/api/raffles/${this.currentRaffle._id}`, {
             method: 'PUT',
@@ -1337,6 +1423,15 @@ class RaffleSystem {
         })
         .then(response => {
             if (!response.ok) throw new Error('Error al guardar el resultado del sorteo.');
+            
+            // Ahora, eliminamos los participantes de la base de datos en segundo plano
+            participantIdsToDelete.forEach(pId => {
+                fetch(`${this.apiBaseUrl}/api/raffles/${this.currentRaffle._id}/participants/${pId}`, {
+                    method: 'DELETE'
+                }).catch(err => console.error(`Fallo al eliminar participante ${pId} después del sorteo:`, err));
+            });
+
+
             this.showWinners(this.currentRaffle.winners);
             this.updateDashboard();
             this.showToast('¡Sorteo completado!', 'success');
@@ -1464,7 +1559,6 @@ class RaffleSystem {
     loadSettingsInterface() {
         document.getElementById('primary-color-picker').value = this.settings.primaryColor;
         document.getElementById('color-value-display').textContent = this.settings.primaryColor;
-        document.getElementById('theme-toggle').checked = this.settings.theme === 'dark';
         this.loadPaymentMethodsInterface();
         this.updatePinInterface();
     }
@@ -1482,20 +1576,13 @@ class RaffleSystem {
     }
 
     applySettings() {
-        this.applyTheme(this.settings.theme);
+        this.applyTheme();
         this.applyColor(this.settings.primaryColor);
-    }
-
-    saveTheme(theme) {
-        this.settings.theme = theme;
-        this.saveSettings();
-        this.applyTheme(theme);
-        this.showToast(`Tema ${theme === 'dark' ? 'oscuro' : 'claro'} aplicado`, 'success');
     }
 
     applyColor(color) {
         const style = document.documentElement.style;
-        const shadowColor = this.hexToRgba(color, 0.4);
+        const shadowColor = this.hexToRgba(color, 0.4); 
         const gradientEnd = this.adjustColor(color, 40);
 
         style.setProperty('--primary-color', color);
@@ -1504,12 +1591,8 @@ class RaffleSystem {
         style.setProperty('--primary-shadow-color', shadowColor);
     }
 
-    applyTheme(theme) {
-        if (theme === 'dark') {
-            document.body.classList.add('dark-theme');
-        } else {
-            document.body.classList.remove('dark-theme');
-        }
+    applyTheme() {
+        document.body.classList.add('dark-theme');
     }
 
     hexToRgba(hex, alpha) {
@@ -1632,6 +1715,12 @@ class RaffleSystem {
         }
     }
 
+    // Modal de Términos y Condiciones
+    openTermsModal() {
+        document.getElementById('modal-overlay').classList.add('active');
+        document.getElementById('terms-modal').classList.add('active');
+    }
+
     // Modal de confirmación de pago
     openPaymentConfirmModal(amount) {
         const amountUSD = amount;
@@ -1712,17 +1801,6 @@ class RaffleSystem {
         this.showToast('Métodos de pago guardados.', 'success');
     }
 
-    populatePaymentMethodSelector() {
-        const selector = document.getElementById('participant-payment-method');
-        selector.innerHTML = '<option value="">Selecciona un método...</option>';
-        this.settings.paymentMethods.forEach(method => {
-            const option = document.createElement('option');
-            option.value = method;
-            option.textContent = method;
-            selector.appendChild(option);
-        });
-    }
-
     // Historial de Pagos
     renderPaymentHistory() {
         const listContainer = document.getElementById('payment-history-list');
@@ -1735,8 +1813,8 @@ class RaffleSystem {
             raffle.participants.forEach(participant => {
                 allPayments.push({
                     ...participant,
-                    raffleName: raffle.name,
-                    raffleId: raffle.id
+                    raffleName: raffle.name, // Nombre de la rifa
+                    raffleId: raffle._id // ID de la rifa
                 });
             });
         });
@@ -1778,6 +1856,11 @@ class RaffleSystem {
                         <p><strong>Teléfono:</strong> ${payment.phone || 'N/A'}</p>
                         <p><strong>Referencia:</strong> ${payment.referenceNumber || 'N/A'} ${screenshotLink}</p>
                         <p><strong>Monto:</strong> $${payment.amount.toFixed(2)} | <strong>Fecha:</strong> ${new Date(payment.registeredAt).toLocaleString()}</p>
+                    </div>
+                    <div class="participant-actions">
+                        <button class="btn-toggle-status ${payment.status === 'paid' ? 'pending' : 'paid'}" data-raffle-id="${payment.raffleId}" data-participant-id="${payment._id}" title="Cambiar a ${payment.status === 'paid' ? 'Pendiente' : 'Pagado'}">
+                            <i class="fas fa-exchange-alt"></i>
+                        </button>
                     </div>
                 </div>
             `;
@@ -1860,23 +1943,25 @@ class RaffleSystem {
 
         Promise.all(imagePromises).then(resolvedPrizes => {
             const raffle = this.raffles[raffleIndex];
- 
-            raffle.name = name;
-            raffle.ticketPrice = parseFloat(document.getElementById('edit-ticket-price').value) || 0;
-            raffle.maxNumbers = maxNumbers || 100;
-            raffle.prizes = resolvedPrizes;
+
+            // Creamos un objeto solo con los datos a actualizar, excluyendo los participantes
+            const updatedData = {
+                name: name,
+                ticketPrice: parseFloat(document.getElementById('edit-ticket-price').value) || 0,
+                maxNumbers: maxNumbers || 100,
+                prizes: resolvedPrizes
+            };
  
             // Enviar actualización al backend
             fetch(`${this.apiBaseUrl}/api/raffles/${raffle._id}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(raffle)
+                body: JSON.stringify(updatedData)
             })
             .then(response => {
                 if (!response.ok) throw new Error('Error al actualizar la rifa.');
-                this.saveRaffles(); // Esto debería ser reemplazado por una recarga de datos
-                this.updateDashboard();
-                this.updateRaffleSelectors();
+                // Recargamos los datos desde la DB para asegurar consistencia
+                this.loadRafflesFromDB(); 
                 this.closeEditModal();
                 this.showToast('Rifa actualizada exitosamente', 'success');
             })
@@ -1889,7 +1974,10 @@ class RaffleSystem {
     // Funcionalidad de Edición de Participante
     openEditParticipantModal(participantId) {
         if (!this.currentRaffle) return;
-        const participant = this.currentRaffle.participants.find(p => p._id.toString() === participantId);
+        // Buscamos al participante por su _id. Usamos `p._id &&` para evitar errores
+        // si un participante recién creado en el frontend aún no tiene _id.
+        const participant = this.currentRaffle.participants.find(p => p._id && p._id.toString() === participantId);
+
         if (!participant) {
             console.error("Participante no encontrado con ID:", participantId);
             return;
@@ -1936,7 +2024,7 @@ class RaffleSystem {
         // Actualizar datos
         const participant = this.currentRaffle.participants[participantIndex];
         participant.name = name;
-        participant.phone = phone;
+        participant.phone = phone; // eslint-disable-line
         participant.email = email;
 
         fetch(`${this.apiBaseUrl}/api/raffles/${this.currentRaffle._id}`, {
@@ -1955,6 +2043,57 @@ class RaffleSystem {
         .catch(error => {
             this.showToast(error.message, 'error');
             this.hideLoading(submitButton);
+        });
+    }
+
+    // Funcionalidad de Eliminación de Participante
+    openDeleteParticipantModal(participantId) {
+        if (!this.currentRaffle) return;
+        const participant = this.currentRaffle.participants.find(p => p._id === participantId);
+        if (!participant) return;
+
+        this.deletingParticipantId = participantId;
+        document.getElementById('delete-participant-name').textContent = participant.name;
+
+        document.getElementById('modal-overlay').classList.add('active');
+        document.getElementById('delete-participant-confirm-modal').classList.add('active');
+    }
+
+    deleteParticipant() {
+        if (!this.currentRaffle || !this.deletingParticipantId) return;
+
+        const raffleId = this.currentRaffle._id;
+        const participantId = this.deletingParticipantId;
+
+        // Mostrar indicador de carga en el botón de confirmación
+        const submitButton = document.getElementById('confirm-delete-participant-btn');
+        this.showLoading(submitButton);
+
+        fetch(`${this.apiBaseUrl}/api/raffles/${raffleId}/participants/${participantId}`, {
+            method: 'DELETE'
+        })
+        .then(response => {
+            if (!response.ok) {
+                return response.json().then(err => { throw new Error(err.message || 'Error del servidor') });
+            }
+            return response.json();
+        })
+        .then(data => {
+            // Actualizar la rifa en el frontend con los datos del servidor
+            const raffleIndex = this.raffles.findIndex(r => r._id === raffleId);
+            if (raffleIndex !== -1) {
+                this.raffles[raffleIndex] = data.updatedRaffle;
+            }
+
+            this.loadParticipants(raffleId, true); // Recargar la lista de participantes
+            this.updateDashboard(); // Actualizar contadores
+            this.showToast(data.message, 'success');
+        })
+        .catch(error => this.showToast(error.message, 'error'))
+        .finally(() => {
+            this.hideLoading(submitButton);
+            this.closeCurrentModal(); // Asegurarse de cerrar el modal siempre
+            this.deletingParticipantId = null;
         });
     }
 
@@ -1978,6 +2117,9 @@ class RaffleSystem {
     deleteRaffle() {
         if (!this.deletingRaffleId) return;
 
+        const submitButton = document.getElementById('confirm-delete-btn');
+        this.showLoading(submitButton);
+
         fetch(`${this.apiBaseUrl}/api/raffles/${this.deletingRaffleId}`, {
             method: 'DELETE'
         })
@@ -1991,10 +2133,14 @@ class RaffleSystem {
         .then(data => {
             // Si la eliminación fue exitosa, actualizamos el estado del frontend.
             this.raffles = this.raffles.filter(r => r._id !== this.deletingRaffleId);
-            this.closeCurrentModal();
             this.updateDashboard();
             this.updateRaffleSelectors();
             this.showToast(data.message || 'Rifa eliminada exitosamente', 'success');
+        })
+        .catch(error => this.showToast(error.message, 'error'))
+        .finally(() => {
+            this.hideLoading(submitButton);
+            this.closeCurrentModal(); // Asegurarse de cerrar el modal siempre
             this.deletingRaffleId = null;
         });
     }
@@ -2078,9 +2224,9 @@ class RaffleSystem {
 
     // --- Panel de Administración ---
 
-     renderAdminPanel(participantSearchTerm = '') {
+     renderAdminPanel() {
          this.renderAdminRafflesList();
-         this.renderAdminParticipantsList(participantSearchTerm);
+         this.loadParticipants(document.getElementById('select-raffle').value);
      }
  
      renderAdminRafflesList() {
@@ -2130,87 +2276,6 @@ class RaffleSystem {
          container.innerHTML = tableHTML;
      }
  
-     renderAdminParticipantsList(searchTerm = '') {
-         const container = document.getElementById('admin-participants-list');
-         let allParticipants = [];
- 
-         this.raffles.forEach(raffle => {
-             raffle.participants.forEach(p => {
-                 allParticipants.push({ ...p, raffleName: raffle.name });
-             });
-         });
- 
-         if (allParticipants.length === 0) {
-             container.innerHTML = '<p class="no-data">No hay participantes registrados en ninguna rifa.</p>';
-             return;
-         }
- 
-         const lowerCaseSearchTerm = searchTerm.toLowerCase().trim();
-         const filteredParticipants = lowerCaseSearchTerm
-             ? allParticipants.filter(p => 
-                 p.name.toLowerCase().includes(lowerCaseSearchTerm) ||
-                 p.raffleName.toLowerCase().includes(lowerCaseSearchTerm) ||
-                 p.phone.includes(lowerCaseSearchTerm) ||
-                 p.numbers.some(num => num.toString().includes(lowerCaseSearchTerm))
-               )
-             : allParticipants;
- 
-        // Lógica de ordenamiento
-        filteredParticipants.sort((a, b) => {
-            let valA = a[this.adminSortColumn];
-            let valB = b[this.adminSortColumn];
-
-            // Manejo especial para la columna de números (ordenar por cantidad)
-            if (this.adminSortColumn === 'numbers') {
-                valA = a.numbers.length;
-                valB = b.numbers.length;
-            }
-
-            // Comparación insensible a mayúsculas para strings
-            if (typeof valA === 'string') {
-                valA = valA.toLowerCase();
-                valB = valB.toLowerCase();
-            }
-
-            let comparison = 0;
-            if (valA > valB) comparison = 1;
-            else if (valA < valB) comparison = -1;
-
-            return this.adminSortDirection === 'asc' ? comparison : -comparison;
-        });
-
-         if (filteredParticipants.length === 0) {
-             container.innerHTML = '<p class="no-data">No se encontraron participantes con ese criterio.</p>';
-             return;
-         }
- 
-         const tableHTML = `
-             <table class="admin-table">
-                 <thead>
-                     <tr>
-                         ${this.createAdminSortableHeader('name', 'Nombre')}
-                         ${this.createAdminSortableHeader('raffleName', 'Rifa')}
-                         ${this.createAdminSortableHeader('phone', 'Teléfono')}
-                         ${this.createAdminSortableHeader('numbers', 'Números')}
-                         ${this.createAdminSortableHeader('status', 'Estado')}
-                     </tr>
-                 </thead>
-                 <tbody>
-                     ${filteredParticipants.map(p => `
-                         <tr>
-                             <td data-label="Nombre">${p.name}</td>
-                             <td data-label="Rifa">${p.raffleName}</td>
-                             <td data-label="Teléfono">${p.phone}</td>
-                             <td data-label="Números">${p.numbers.join(', ')}</td>
-                             <td data-label="Estado"><span class="status-badge ${p.status}">${p.status === 'paid' ? 'Pagado' : 'Pendiente'}</span></td>
-                         </tr>
-                     `).join('')}
-                 </tbody>
-             </table>
-         `;
-         container.innerHTML = tableHTML;
-     }
-
     createAdminSortableHeader(column, title) {
         let indicator = '';
         if (this.adminSortColumn === column) {

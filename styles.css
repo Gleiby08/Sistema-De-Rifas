@@ -13,16 +13,16 @@ body {
     --primary-gradient-end: #764ba2;
     --primary-shadow-color: rgba(102, 126, 234, 0.4);
 
-    /* Tema Claro (predeterminado) */
-    --section-bg: rgba(255, 255, 255, 0.85); /* Más transparente */
-    --item-bg: rgba(247, 250, 252, 0.8); /* Transparente */
-    --item-bg-hover: rgba(237, 242, 247, 0.9); /* Un poco más opaco en hover */
-    --text-primary: #2d3748;
-    --text-secondary: #4a5568;
-    --text-muted: #718096;
-    --border-color: #e2e8f0;
-    --border-dashed-color: #cbd5e0;
-    --header-bg: rgba(255, 255, 255, 0.95);
+    /* Tema Oscuro (por defecto) */
+    --section-bg: rgba(26, 32, 44, 0.75); /* Más transparente */
+    --item-bg: rgba(45, 55, 72, 0.7); /* Transparente */
+    --item-bg-hover: rgba(74, 85, 104, 0.8); /* Un poco más opaco en hover */
+    --text-primary: #edf2f7;
+    --text-secondary: #e2e8f0;
+    --text-muted: #a0aec0;
+    --border-color: #4a5568;
+    --border-dashed-color: #4a5568;
+    --header-bg: rgba(26, 32, 44, 0.8);
 
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     background-color: var(--primary-color); /* Color de fondo base */
@@ -48,19 +48,6 @@ body {
     filter: blur(6px); /* Reducimos el valor para un difuminado menos intenso */
     transform: scale(1.1); /* Evita bordes duros por el blur */
     z-index: -1; /* Lo pone detrás de todo */
-}
-
-body.dark-theme {
-    /* Tema Oscuro */
-    --section-bg: rgba(26, 32, 44, 0.75); /* Más transparente */
-    --item-bg: rgba(45, 55, 72, 0.7); /* Transparente */
-    --item-bg-hover: rgba(74, 85, 104, 0.8); /* Un poco más opaco en hover */
-    --text-primary: #edf2f7;
-    --text-secondary: #e2e8f0;
-    --text-muted: #a0aec0;
-    --border-color: #4a5568;
-    --border-dashed-color: #4a5568;
-    --header-bg: rgba(26, 32, 44, 0.8);
 }
 
 .container {
@@ -151,6 +138,10 @@ body.dark-theme {
     gap: 8px;
     position: relative;
     overflow: hidden;
+}
+
+.nav-btn i.fa-shopping-cart {
+    font-size: 0.9em; /* Ajuste para que el ícono del carrito no sea tan grande */
 }
 
 .nav-btn:hover {
@@ -904,6 +895,21 @@ body.dark-theme {
     color: #718096;
 }
 
+.btn-delete-participant {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    font-size: 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s ease;
+    background-color: rgba(229, 62, 62, 0.1);
+    color: #e53e3e;
+}
+
 .btn-toggle-status.paid { /* Botón para cambiar a 'Pagado' */
     background-color: rgba(72, 187, 120, 0.15);
     color: #38a169;
@@ -1293,65 +1299,6 @@ input[type="color"]::-webkit-color-swatch {
 
 .color-preset:hover {
     transform: scale(1.1);
-}
-
-.theme-switcher {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 15px;
-    color: var(--text-muted);
-}
-
-.switch {
-    position: relative;
-    display: inline-block;
-    width: 60px;
-    height: 34px;
-}
-
-.switch input {
-    opacity: 0;
-    width: 0;
-    height: 0;
-}
-
-.slider {
-    position: absolute;
-    cursor: pointer;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background-color: #ccc;
-    transition: .4s;
-}
-
-.slider:before {
-    position: absolute;
-    content: "";
-    height: 26px;
-    width: 26px;
-    left: 4px;
-    bottom: 4px;
-    background-color: white;
-    transition: .4s;
-}
-
-input:checked + .slider {
-    background-color: var(--primary-color);
-}
-
-input:checked + .slider:before {
-    transform: translateX(26px);
-}
-
-.slider.round {
-    border-radius: 34px;
-}
-
-.slider.round:before {
-    border-radius: 50%;
 }
 
 /* Responsive */
@@ -1853,6 +1800,11 @@ input:checked + .slider:before {
     justify-content: flex-start;
 }
 
+.admin-section .participant-search-container {
+    max-width: none; /* Permitir que ocupe más espacio en el panel de admin */
+    margin: 20px 0;
+}
+
 .btn-icon {
     width: 36px;
     height: 36px;
@@ -2006,4 +1958,40 @@ input:checked + .slider:before {
     font-size: 1.2rem;
     cursor: pointer;
     padding: 5px;
+}
+
+/* Estilos para la sección de compra pública */
+.raffle-selector-public {
+    width: 100%;
+    padding: 12px;
+    border-radius: 8px;
+    border: 2px solid var(--border-color);
+    background-color: var(--item-bg);
+    color: var(--text-primary);
+    font-size: 1rem;
+}
+
+.raffle-info-public {
+    background: var(--item-bg);
+    padding: 20px;
+    border-radius: 10px;
+    margin: 20px 0;
+    border-left: 4px solid var(--primary-color);
+}
+
+.raffle-info-public h4 {
+    color: var(--primary-color);
+    margin-bottom: 10px;
+}
+
+.raffle-info-public p, .raffle-info-public ul {
+    color: var(--text-secondary);
+    margin-bottom: 10px;
+}
+
+.raffle-info-public .sold-out-message {
+    color: #e53e3e;
+    font-weight: bold;
+    text-align: center;
+    margin-top: 15px;
 }

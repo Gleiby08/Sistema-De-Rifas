@@ -10,7 +10,8 @@ const fetch = require('node-fetch'); // Importamos node-fetch para usar fetch en
 const cors = require('cors');
 const connectDB = require('./database'); // Importamos la función de conexión
 const Raffle = require('../Raffle.js'); // Corregimos la ruta para apuntar a la raíz del proyecto
-const DollarPrice = require('./models/DollarPrice'); // Importamos el modelo de DollarPrice
+const Participant = require('./models/Participant'); // Importamos el nuevo modelo
+
 
 const app = express();
 const PORT = 3000; // El puerto donde correrá nuestro servidor
@@ -18,10 +19,6 @@ const PORT = 3000; // El puerto donde correrá nuestro servidor
 // --- Middlewares ---
 app.use(cors()); // Permite peticiones desde otros orígenes (tu frontend)
 app.use(express.json()); // Permite al servidor entender JSON en el cuerpo de las peticiones
-
-// --- Servir Archivos Estáticos (Frontend) ---
-// Le decimos a Express que sirva los archivos HTML, CSS y JS desde la carpeta raíz del proyecto.
-app.use(express.static(path.join(__dirname, '..')));
 
 // --- Conectar a la Base de Datos ---
 connectDB();
@@ -49,7 +46,8 @@ if (typeof globalThis.fetch === 'undefined') {
 // GET /api/raffles - Obtener todas las rifas
 app.get('/api/raffles', async (req, res) => {
     try {
-        const raffles = await Raffle.find().sort({ createdAt: -1 }); // Más recientes primero
+        // Usamos .populate() para cargar los datos de los participantes en cada rifa
+        const raffles = await Raffle.find().populate('participants').sort({ createdAt: -1 });
         res.json(raffles);
     } catch (error) {
         console.error('Error al obtener las rifas:', error);
@@ -73,7 +71,8 @@ app.post('/api/raffles', async (req, res) => {
 // PUT /api/raffles/:id - Actualizar una rifa existente
 app.put('/api/raffles/:id', async (req, res) => {
     try {
-        const updatedRaffle = await Raffle.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+        // Ahora, simplemente actualizamos la rifa con los datos que vienen en el body.
+        const updatedRaffle = await Raffle.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true }).populate('participants');
         if (!updatedRaffle) {
             return res.status(404).json({ message: 'Rifa no encontrada.' });
         }
@@ -81,6 +80,36 @@ app.put('/api/raffles/:id', async (req, res) => {
     } catch (error) {
         console.error(`Error al actualizar la rifa ${req.params.id}:`, error);
         res.status(400).json({ message: 'Error al actualizar la rifa.', error: error.message });
+    }
+});
+
+// POST /api/participants - Crear un nuevo participante
+app.post('/api/participants', async (req, res) => {
+    try {
+        const newParticipant = new Participant(req.body);
+        await newParticipant.save();
+
+        // Añadir la referencia del participante a la rifa correspondiente
+        await Raffle.findByIdAndUpdate(newParticipant.raffle, { $addToSet: { participants: newParticipant._id } });
+
+        res.status(201).json(newParticipant);
+    } catch (error) {
+        console.error(`Error al actualizar la rifa ${req.params.id}:`, error);
+        res.status(400).json({ message: 'Error al actualizar la rifa.', error: error.message });
+    }
+});
+
+// PUT /api/participants/:id - Actualizar un participante
+app.put('/api/participants/:id', async (req, res) => {
+    try {
+        const updatedParticipant = await Participant.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+        if (!updatedParticipant) {
+            return res.status(404).json({ message: 'Participante no encontrado.' });
+        }
+        res.json(updatedParticipant);
+    } catch (error) {
+        console.error(`Error al actualizar el participante ${req.params.id}:`, error);
+        res.status(400).json({ message: 'Error al actualizar el participante.', error: error.message });
     }
 });
 
@@ -98,19 +127,38 @@ app.delete('/api/raffles/:id', async (req, res) => {
     }
 });
 
-// Ruta para la API del dólar: ahora solo lee de la base de datos.
-app.get('/api/dollar-price', async (req, res) => {
+// DELETE /api/raffles/:raffleId/participants/:participantId - Eliminar un participante de una rifa
+app.delete('/api/raffles/:raffleId/participants/:participantId', async (req, res) => {
     try {
-        const lastKnownPriceDoc = await DollarPrice.findOne();
-        const priceToReturn = lastKnownPriceDoc ? lastKnownPriceDoc.price : 0.00;
-        
-        // Devolver el precio en el formato que el frontend espera.
-        res.json({ monitors: { enparalelovzla: { price: priceToReturn } } });
+        const { raffleId, participantId } = req.params;
+
+        // Encontrar la rifa
+        const raffle = await Raffle.findById(raffleId);
+        if (!raffle) {
+            return res.status(404).json({ message: 'Rifa no encontrada.' });
+        }
+
+        // Eliminar el participante de su colección
+        const participant = await Participant.findByIdAndDelete(participantId);
+        if (!participant) {
+            return res.status(404).json({ message: 'Participante no encontrado.' });
+        }
+        const numbersToRemove = participant.numbers;
+
+        // Eliminar la referencia del participante del array en la rifa
+        raffle.participants.pull(participantId);
+
+        // Eliminar los números del participante de la lista de números vendidos
+        raffle.soldNumbers = raffle.soldNumbers.filter(num => !numbersToRemove.includes(num));
+
+        await raffle.save();
+        res.json({ message: 'Participante eliminado exitosamente.', updatedRaffle: await Raffle.findById(raffleId).populate('participants') });
     } catch (error) {
-        console.error('Error en la ruta /api/dollar-price:', error);
-        res.status(500).json({ message: 'Error al obtener la tasa del dólar desde el servidor.' });
+        console.error(`Error al eliminar participante:`, error);
+        res.status(500).json({ message: 'Error del servidor al eliminar el participante.' });
     }
 });
+
 // La ruta que nuestro frontend llamará para enviar el correo
 app.post('/api/send-confirmation', async (req, res) => {
     // Obtenemos los datos que el frontend nos envió
@@ -148,6 +196,16 @@ app.post('/api/send-confirmation', async (req, res) => {
     }
 });
 
+// --- Servir Archivos Estáticos (Frontend) ---
+// IMPORTANTE: Esta sección debe ir DESPUÉS de todas las rutas de la API.
+// Esto asegura que las peticiones a /api/* sean manejadas por la API y no se busquen como archivos.
+app.use(express.static(path.join(__dirname, '..')));
+
+// Ruta "catch-all" para servir index.html en cualquier otra petición que no sea de la API.
+// Esto es útil para el enrutamiento del lado del cliente si lo añades en el futuro.
+app.get('*', (req, res) => {
+    res.sendFile(path.join(__dirname, '..', 'index.html'));
+});
 
 // --- Iniciar el servidor ---
 app.listen(PORT, () => {
