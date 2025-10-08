@@ -1140,7 +1140,7 @@ class RaffleSystem {
             to_email: participant.email,
             participant_name: participant.name,
             raffle_name: raffle.name,
-            numbers_list_html: numbersListHTML,
+            numbers_list_html: numbersListHTML, // Corregido de 'numbers_list' a 'numbers_list_html'
         };
 
         // 2. Llama a nuestra propia API en el backend
