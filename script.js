@@ -2,7 +2,7 @@
 class RaffleSystem {
     constructor() {
         this.raffles = this.loadRaffles();
-        this.settings = this.loadSettings();
+        this.settings = this.loadSettings(); // Las configuraciones siguen en localStorage
         this.currentRaffle = null;
         this.editingRaffleId = null;
         this.deletingRaffleId = null;
@@ -15,20 +15,35 @@ class RaffleSystem {
         this.init();
     }
 
-    init() {
+    async init() {
         this.setupEventListeners();
         this.applySettings();
-        this.updateDashboard();
-        this.updateRaffleSelectors();
-        this.fetchDollarPrice(); // Obtener precio del dólar al iniciar
+        await this.loadRafflesFromDB(); // Cargar rifas desde la base de datos
+        await this.fetchDollarPrice(); // Obtener precio del dólar al iniciar
         this.populatePaymentMethodSelector(); // Cargar métodos de pago al inicio
     }
 
     // Almacenamiento Local
     saveRaffles() {
-        localStorage.setItem('raffles', JSON.stringify(this.raffles));
+        // Esta función ya no es necesaria para las rifas, pero la dejamos por si se usa en otro lado.
+        // La fuente de verdad ahora es la base de datos.
+        console.warn("saveRaffles() está obsoleto. Los datos se guardan en la DB.");
     }
 
+    // Carga inicial de rifas desde la base de datos
+    async loadRafflesFromDB() {
+        try {
+            const response = await fetch('/api/raffles');
+            if (!response.ok) throw new Error('No se pudieron cargar las rifas desde el servidor.');
+            this.raffles = await response.json();
+            this.updateDashboard();
+            this.updateRaffleSelectors();
+        } catch (error) {
+            this.showToast(error.message, 'error');
+            console.error("Error cargando rifas:", error);
+        }
+    }
+    
     loadRaffles() {
         const saved = localStorage.getItem('raffles');
         return saved ? JSON.parse(saved) : [];
@@ -368,11 +383,11 @@ class RaffleSystem {
         Promise.all(imagePromises).then(resolvedPrizes => {
             const formData = {
                 id: Date.now().toString(),
-                name: name,
+                name,
                 prizes: resolvedPrizes, // Array de premios
-                ticketPrice: ticketPrice,
-                maxNumbers: maxNumbers,
-                drawDate: drawDate,
+                ticketPrice,
+                maxNumbers,
+                drawDate,
                 participants: [],
                 soldNumbers: [],
                 isCompleted: false,
@@ -380,12 +395,29 @@ class RaffleSystem {
                 createdAt: new Date().toISOString()
             };
 
-            this.raffles.push(formData);
-            this.saveRaffles();
-            this.updateDashboard();
-            this.updateRaffleSelectors();
-            this.clearRaffleForm();
-            this.showToast('Rifa creada exitosamente', 'success');
+            // Enviar los datos al backend para crear la rifa
+            fetch('/api/raffles', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(formData)
+            })
+            .then(response => {
+                if (!response.ok) {
+                    return response.json().then(err => { throw new Error(err.message || 'Error del servidor') });
+                }
+                return response.json();
+            })
+            .then(newRaffleFromDB => {
+                this.raffles.unshift(newRaffleFromDB); // Añadir al principio de la lista
+                this.updateDashboard();
+                this.updateRaffleSelectors();
+                this.clearRaffleForm();
+                this.showToast('Rifa creada exitosamente', 'success');
+            })
+            .catch(error => {
+                this.showToast(`Error al crear la rifa: ${error.message}`, 'error');
+                console.error(error);
+            });
         }).finally(() => {
             this.hideLoading(submitButton);
         });
@@ -879,6 +911,11 @@ class RaffleSystem {
         this.showToast(`Participante agregado como ${status === 'paid' ? 'Pagado' : 'Pendiente'}`, 'success');
 
         // Enviar confirmación por correo electrónico
+        this.loadParticipants(this.currentRaffle._id);
+        this.updateDashboard();
+        this.closeCurrentModal();
+
+        // Enviar confirmación por correo electrónico
         this.sendEmailConfirmation(finalParticipant, this.currentRaffle);
         // También puedes mantener la confirmación por WhatsApp si quieres
         // this.sendWhatsAppConfirmation(finalParticipant, this.currentRaffle);
@@ -949,19 +986,28 @@ class RaffleSystem {
         const participant = this.currentRaffle.participants.find(p => p.id === participantId);
         if (!participant) return;
 
-        // Cambiar el estado
-        participant.status = participant.status === 'paid' ? 'pending' : 'paid';
+        // Cambiar el estado y actualizar en la DB
+        const newStatus = participant.status === 'paid' ? 'pending' : 'paid';
+        participant.status = newStatus;
 
-        this.saveRaffles();
-
-        // Actualizar solo la tarjeta del participante modificado para una mejor experiencia
-        const participantElement = document.querySelector(`.participant-item[data-participant-id="${participantId}"]`);
-        if (participantElement) {
-            const updatedHTML = this.createParticipantHTML(participant);
-            participantElement.outerHTML = updatedHTML;
-        }
-
-        this.showToast(`Estado del participante cambiado a "${participant.status === 'paid' ? 'Pagado' : 'Pendiente'}"`, 'success');
+        fetch(`/api/raffles/${this.currentRaffle._id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(this.currentRaffle)
+        })
+        .then(response => {
+            if (!response.ok) throw new Error('Error al actualizar el estado.');
+            // Actualizar solo la tarjeta del participante modificado para una mejor experiencia
+            const participantElement = document.querySelector(`.participant-item[data-participant-id="${participantId}"]`);
+            if (participantElement) {
+                participantElement.outerHTML = this.createParticipantHTML(participant);
+            }
+            this.showToast(`Estado del participante cambiado a "${newStatus}"`, 'success');
+        })
+        .catch(error => {
+            this.showToast(error.message, 'error');
+            participant.status = participant.status === 'paid' ? 'pending' : 'paid'; // Revertir en caso de error
+        });
     }
 
     sendWinnerWhatsAppNotification(winnerData) {
@@ -1135,14 +1181,14 @@ class RaffleSystem {
         this.currentRaffle = raffle;
 
         // Reiniciar automáticamente la rifa si ya fue completada al cargarla en esta sección.
-        if (raffle.isCompleted) {
-            raffle.isCompleted = false;
-            raffle.winners = [];
-            raffle.completedAt = undefined;
-            this.saveRaffles();
-            this.updateDashboard(); // Actualizar contadores del dashboard
-            this.showToast(`La rifa "${raffle.name}" se ha reiniciado para un nuevo sorteo.`, 'success');
-        }
+        // if (raffle.isCompleted) {
+        //     raffle.isCompleted = false;
+        //     raffle.winners = [];
+        //     raffle.completedAt = undefined;
+        //     this.saveRaffles();
+        //     this.updateDashboard(); // Actualizar contadores del dashboard
+        //     this.showToast(`La rifa "${raffle.name}" se ha reiniciado para un nuevo sorteo.`, 'success');
+        // }
 
         // Mostrar información de la rifa
         const descriptionContainer = document.getElementById('draw-raffle-description');
@@ -1277,11 +1323,22 @@ class RaffleSystem {
         this.currentRaffle.isCompleted = true;
         this.currentRaffle.completedAt = new Date().toISOString();
     
-        this.saveRaffles();
-        this.showWinners(this.currentRaffle.winners);
-        this.updateDashboard();
-    
-        this.showToast('¡Sorteo completado!', 'success');
+        // Guardar el resultado en la base de datos
+        fetch(`/api/raffles/${this.currentRaffle._id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(this.currentRaffle)
+        })
+        .then(response => {
+            if (!response.ok) throw new Error('Error al guardar el resultado del sorteo.');
+            this.showWinners(this.currentRaffle.winners);
+            this.updateDashboard();
+            this.showToast('¡Sorteo completado!', 'success');
+        })
+        .catch(error => {
+            this.showToast(error.message, 'error');
+            // Podríamos revertir el estado de la rifa si falla el guardado
+        });
     }
 
     showWinners(winners) {
@@ -1803,11 +1860,21 @@ class RaffleSystem {
             raffle.maxNumbers = maxNumbers || 100;
             raffle.prizes = resolvedPrizes;
  
-            this.saveRaffles();
-            this.updateDashboard();
-            this.updateRaffleSelectors();
-            this.closeEditModal();
-            this.showToast('Rifa actualizada exitosamente', 'success');
+            // Enviar actualización al backend
+            fetch(`/api/raffles/${raffle._id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(raffle)
+            })
+            .then(response => {
+                if (!response.ok) throw new Error('Error al actualizar la rifa.');
+                this.saveRaffles(); // Esto debería ser reemplazado por una recarga de datos
+                this.updateDashboard();
+                this.updateRaffleSelectors();
+                this.closeEditModal();
+                this.showToast('Rifa actualizada exitosamente', 'success');
+            })
+            .catch(error => this.showToast(error.message, 'error'));
         }).finally(() => {
             this.hideLoading(submitButton);
         });
@@ -1864,14 +1931,23 @@ class RaffleSystem {
         participant.phone = phone;
         participant.email = email;
 
-        this.saveRaffles();
-        this.closeCurrentModal();
-        this.hideLoading(submitButton);
-
-        // Recargar la lista para mostrar los cambios
-        this.loadParticipants(this.currentRaffle.id);
-
-        this.showToast('Participante actualizado exitosamente.', 'success');
+        fetch(`/api/raffles/${this.currentRaffle._id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(this.currentRaffle)
+        })
+        .then(response => {
+            if (!response.ok) throw new Error('Error al actualizar el participante.');
+            this.closeCurrentModal();
+            this.hideLoading(submitButton);
+            // Recargar la lista para mostrar los cambios
+            this.loadParticipants(this.currentRaffle._id);
+            this.showToast('Participante actualizado exitosamente.', 'success');
+        })
+        .catch(error => {
+            this.showToast(error.message, 'error');
+            this.hideLoading(submitButton);
+        });
     }
 
     // Funcionalidad de Eliminación
@@ -1894,13 +1970,21 @@ class RaffleSystem {
     deleteRaffle() {
         if (!this.deletingRaffleId) return;
 
-        this.raffles = this.raffles.filter(r => r.id !== this.deletingRaffleId);
-        this.saveRaffles();
-        this.closeDeleteModal();
-        this.updateDashboard();
-        this.updateRaffleSelectors();
-
-        this.showToast('Rifa eliminada exitosamente', 'success');
+        fetch(`/api/raffles/${this.deletingRaffleId}`, {
+            method: 'DELETE'
+        })
+        .then(response => {
+            // Aunque la ruta no está implementada, preparamos la lógica
+            if (!response.ok) throw new Error('Error al eliminar la rifa en el servidor.');
+            this.raffles = this.raffles.filter(r => r._id !== this.deletingRaffleId);
+            this.closeDeleteModal();
+            this.updateDashboard();
+            this.updateRaffleSelectors();
+            this.showToast('Rifa eliminada exitosamente', 'success');
+        })
+        .catch(error => {
+            this.showToast(error.message, 'error');
+        });
     }
 
     // Funcionalidad de Reinicio
@@ -1929,12 +2013,19 @@ class RaffleSystem {
         raffle.isCompleted = false;
         raffle.winners = [];
 
-        this.saveRaffles();
-        this.closeResetModal();
-        this.updateDashboard();
-        this.loadDrawInterface(raffle.id); // Recargar la interfaz de sorteo
-
-        this.showToast('Rifa reiniciada exitosamente.', 'success');
+        fetch(`/api/raffles/${raffle._id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(raffle)
+        })
+        .then(response => {
+            if (!response.ok) throw new Error('Error al reiniciar la rifa.');
+            this.closeResetModal();
+            this.updateDashboard();
+            this.loadDrawInterface(raffle._id); // Recargar la interfaz de sorteo
+            this.showToast('Rifa reiniciada exitosamente.', 'success');
+        })
+        .catch(error => this.showToast(error.message, 'error'));
     }
 
     // Indicador de carga en botones
