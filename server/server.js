@@ -192,7 +192,10 @@ app.post('/api/send-confirmation', async (req, res) => {
         res.status(200).json({ message: 'Correo enviado exitosamente.' });
     } catch (error) {
         console.error('Error al enviar el correo:', error);
-        res.status(500).json({ message: 'Error interno al enviar el correo.' });
+        // Devolvemos un mensaje de error más específico al frontend.
+        // Esto nos ayudará a diagnosticar si el problema es de autenticación, etc.
+        const errorMessage = error.response || error.message || 'Error desconocido al enviar correo.';
+        res.status(500).json({ message: `Fallo al enviar el correo: ${errorMessage}` });
     }
 });
 
