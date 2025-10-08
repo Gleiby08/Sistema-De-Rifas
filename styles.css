@@ -996,6 +996,43 @@ body.dark-theme {
     margin-bottom: 30px;
 }
 
+/* Estilos para la animación de la ruleta */
+.draw-animation-container {
+    text-align: center;
+    margin: 30px 0;
+}
+
+.draw-animation-container p {
+    font-size: 1.2rem;
+    color: var(--text-secondary);
+    margin-top: 15px;
+    font-weight: 600;
+}
+
+.roulette {
+    background: var(--item-bg);
+    border: 4px solid var(--primary-color);
+    border-radius: 15px;
+    padding: 20px;
+    display: inline-block;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.1), inset 0 0 15px rgba(0,0,0,0.1);
+}
+
+.roulette-number {
+    font-family: 'Poppins', sans-serif;
+    font-size: 6rem;
+    font-weight: 700;
+    color: var(--primary-color);
+    min-width: 200px;
+    text-align: center;
+    animation: number-pop 0.1s ease-out;
+}
+
+@keyframes number-pop {
+    from { transform: scale(0.8); opacity: 0.5; }
+    to { transform: scale(1); opacity: 1; }
+}
+
 .draw-result {
     background: linear-gradient(135deg, #48bb78, #38a169);
     color: white;
@@ -1332,9 +1369,19 @@ input:checked + .slider:before {
         align-items: center;
     }
     
+    .raffle-card {
+        flex-direction: column; /* Apila la imagen y el contenido en móvil */
+    }
+
+    .raffle-card-image {
+        width: 100%; /* La imagen ocupa todo el ancho de la tarjeta */
+        height: 150px; /* Altura fija para la imagen en móvil */
+    }
+
     .nav-btn {
         width: 100%;
-        max-width: 200px;
+        max-width: 250px; /* Un poco más de ancho para los botones de navegación */
+        justify-content: center;
     }
     
     .form-row {
@@ -1353,7 +1400,7 @@ input:checked + .slider:before {
     .participant-item {
         grid-template-columns: 1fr;
         align-items: flex-start;
-        text-align: center;
+        /* Se elimina el text-align: center para mejorar la legibilidad */
         gap: 15px;
     }
     
@@ -1371,7 +1418,14 @@ input:checked + .slider:before {
         padding-left: 0;
         margin-left: 0;
         border-left: none;
-        margin-top: 10px;
+        margin-top: 15px;
+        justify-content: center; /* Centra los botones de acción en móvil */
+        width: 100%;
+    }
+
+    .support-fab {
+        bottom: 15px;
+        right: 15px;
     }
 
     .toast {
@@ -1392,6 +1446,15 @@ input:checked + .slider:before {
     .participants-container h2,
     .draw-container h2 {
         font-size: 1.5rem;
+    }
+
+    .pin-settings-wrapper {
+        grid-template-columns: 1fr; /* Apila los campos de PIN en móvil */
+    }
+
+    .modal-actions {
+        flex-direction: column; /* Apila los botones de acción en modales */
+        gap: 15px;
     }
 }
 

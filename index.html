@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sistema de Rifas</title>
+    <title>Rifas De Jesus</title>
     <link rel="stylesheet" href="styles.css">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 </head>
@@ -14,7 +14,7 @@
     <div class="container" id="main-container">
         <!-- Header -->
         <header class="header">
-            <h1><i class="fas fa-ticket-simple"></i> Sistema de Rifas</h1>
+            <h1><i class="fas fa-ticket-simple"></i> Rifas De Jesus</h1>
             <nav class="nav">
                 <button class="nav-btn active" data-section="dashboard">
                     <i class="fas fa-home"></i> Inicio
@@ -239,6 +239,14 @@
                         </button>
                     </div>
                     
+                    <!-- Contenedor para la animación de la ruleta -->
+                    <div id="draw-animation-container" class="draw-animation-container" style="display: none;">
+                        <div class="roulette">
+                            <div id="roulette-number" class="roulette-number">00</div>
+                        </div>
+                        <p>¡Buscando al ganador!</p>
+                    </div>
+
                     <div id="draw-result" class="draw-result" style="display: none;">
                         <div class="winner-announcement">
                             <h3>🏆 Ganadores de la Rifa 🏆</h3>
@@ -442,6 +450,15 @@
                     <div class="payment-info-item">
                         <i class="fas fa-university"></i>
                         <span><strong>Banco:</strong> Banco De Venezuela</span>
+                    </div>
+                    <div class="payment-info-item">
+                        <div class="payment-info-main">
+                            <i class="fas fa-id-card"></i>
+                            <span><strong>Cédula:</strong> <span id="payment-id-number">29701286</span></span>
+                        </div>
+                        <button type="button" id="copy-payment-id-btn" class="btn-copy" title="Copiar cédula">
+                            <i class="far fa-copy"></i>
+                        </button>
                     </div>
                     <div class="payment-info-item">
                         <div class="payment-info-main">

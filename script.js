@@ -104,7 +104,12 @@ class RaffleSystem {
 
         // Botón para copiar número de pago móvil
         document.getElementById('copy-payment-phone-btn').addEventListener('click', (e) => {
-            this.copyPaymentInfo(e.currentTarget);
+            const textEl = document.getElementById('payment-phone-number');
+            this.copyTextToClipboard(e.currentTarget, textEl.textContent, 'Número de teléfono copiado');
+        });
+        document.getElementById('copy-payment-id-btn').addEventListener('click', (e) => {
+            const textEl = document.getElementById('payment-id-number');
+            this.copyTextToClipboard(e.currentTarget, textEl.textContent, 'Cédula copiada');
         });
 
         // Delegación de evento para el botón de reinicio
@@ -871,8 +876,10 @@ class RaffleSystem {
         this.hideLoading(submitButton);
         this.showToast(`Participante agregado como ${status === 'paid' ? 'Pagado' : 'Pendiente'}`, 'success');
 
-        // Enviar confirmación por WhatsApp
-        this.sendWhatsAppConfirmation(finalParticipant, this.currentRaffle);
+        // Enviar confirmación por correo electrónico
+        this.sendEmailConfirmation(finalParticipant, this.currentRaffle);
+        // También puedes mantener la confirmación por WhatsApp si quieres
+        // this.sendWhatsAppConfirmation(finalParticipant, this.currentRaffle);
     }
 
     calculateAmount() {
@@ -984,6 +991,48 @@ class RaffleSystem {
         
         window.open(whatsappUrl, '_blank');
         this.showToast(`Abriendo WhatsApp para notificar a ${winnerData.name}...`, 'success');
+    }
+
+    async sendEmailConfirmation(participant, raffle) {
+        if (!participant.email) {
+            // No mostramos un toast, simplemente no hacemos nada si no hay correo.
+            console.log('Participante sin correo, no se envía confirmación.');
+            return;
+        }
+
+        // 1. Prepara el cuerpo de la petición para nuestro backend
+        const numbersListHTML = participant.numbers.map(n => `<li><b>${n}</b></li>`).join('');
+        const emailData = {
+            to_email: participant.email,
+            participant_name: participant.name,
+            raffle_name: raffle.name,
+            numbers_list_html: numbersListHTML,
+        };
+
+        // 2. Llama a nuestra propia API en el backend
+        const apiUrl = 'http://localhost:3000/api/send-confirmation';
+
+        try {
+            this.showToast('Enviando correo de confirmación...', 'success');
+
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(emailData),
+            });
+
+            if (!response.ok) {
+                throw new Error(`Error del servidor: ${response.statusText}`);
+            }
+
+            this.showToast('Correo de confirmación enviado.', 'success');
+
+        } catch (error) {
+            console.error('Error al llamar a la API para enviar el correo:', error);
+            this.showToast('Error al enviar el correo de confirmación.', 'error');
+        }
     }
 
 
@@ -1130,51 +1179,89 @@ class RaffleSystem {
         drawInterface.style.display = 'block';
     }
 
-    performDraw() {
+    async performDraw() {
         if (!this.currentRaffle) {
             this.showToast('Selecciona una rifa primero', 'error');
             return;
         }
-
+    
         if (this.currentRaffle.participants.length === 0) {
             this.showToast('No hay participantes para el sorteo', 'error');
             return;
         }
-
+    
         if (this.currentRaffle.isCompleted) {
-            // Si la rifa ya fue sorteada, la reinicia para volver a sortear.
             this.currentRaffle.isCompleted = false;
             this.currentRaffle.winners = [];
             this.currentRaffle.completedAt = undefined;
             this.showToast('Rifa reiniciada. Realizando nuevo sorteo...', 'success');
         }
-
-        // Verificar si hay participantes con pagos pendientes
+    
         const hasPendingParticipants = this.currentRaffle.participants.some(p => p.status === 'pending');
         if (hasPendingParticipants) {
             this.showToast('No se puede iniciar el sorteo. Hay participantes con pagos pendientes.', 'error');
             return;
         }
-
-        // Compatibilidad con rifas antiguas: si no hay `prizes`, crea uno temporalmente.
+    
         const prizesToDraw = Array.isArray(this.currentRaffle.prizes) && this.currentRaffle.prizes.length > 0
             ? this.currentRaffle.prizes
             : [{ description: this.currentRaffle.description || 'Premio Principal' }];
-
+    
         const availableNumbers = [...this.currentRaffle.soldNumbers];
         const winners = [];
-
+    
         if (availableNumbers.length < prizesToDraw.length) {
             this.showToast('No hay suficientes números vendidos para sortear todos los premios.', 'error');
             return;
         }
-
-        // Realizar sorteo para cada premio
+    
+        // Ocultar botón de inicio y mostrar animación
+        document.getElementById('start-draw').style.display = 'none';
+        document.getElementById('draw-animation-container').style.display = 'block';
+    
+        // --- Lógica de la animación de la ruleta ---
+        const rouletteNumberEl = document.getElementById('roulette-number');
+        const animationDuration = 4000; // 4 segundos de animación
+        const initialInterval = 50; // Intervalo inicial rápido (50ms)
+        const finalInterval = 500; // Intervalo final lento (500ms)
+    
+        const runRoulette = () => new Promise(resolve => {
+            let currentInterval = initialInterval;
+            let elapsedTime = 0;
+    
+            const intervalId = setInterval(() => {
+                // Mostrar un número aleatorio de los vendidos
+                const randomIndex = Math.floor(Math.random() * availableNumbers.length);
+                rouletteNumberEl.textContent = availableNumbers[randomIndex];
+                rouletteNumberEl.style.animation = 'none'; // Reset animation
+                void rouletteNumberEl.offsetWidth; // Trigger reflow
+                rouletteNumberEl.style.animation = 'number-pop 0.1s ease-out';
+    
+                elapsedTime += currentInterval;
+    
+                // Aumentar el intervalo para ralentizar la ruleta
+                const progress = elapsedTime / animationDuration;
+                currentInterval = initialInterval + (finalInterval - initialInterval) * progress;
+    
+                if (elapsedTime >= animationDuration) {
+                    clearInterval(intervalId);
+                    resolve();
+                }
+            }, currentInterval);
+        });
+    
+        // Ejecutar la animación y luego determinar los ganadores
+        await runRoulette();
+    
+        // Ocultar la animación
+        document.getElementById('draw-animation-container').style.display = 'none';
+    
+        // --- Lógica del sorteo (después de la animación) ---
         for (const prize of prizesToDraw) {
             const randomIndex = Math.floor(Math.random() * availableNumbers.length);
-            const winningNumber = availableNumbers.splice(randomIndex, 1)[0]; // Sacar el número para que no se repita
+            const winningNumber = availableNumbers.splice(randomIndex, 1)[0];
             const winnerParticipant = this.currentRaffle.participants.find(p => p.numbers.includes(winningNumber));
-
+    
             if (winnerParticipant) {
                 winners.push({
                     prizeDescription: prize.description,
@@ -1183,16 +1270,15 @@ class RaffleSystem {
                 });
             }
         }
-
-        // Guardar resultados
+    
         this.currentRaffle.winners = winners;
         this.currentRaffle.isCompleted = true;
-        this.currentRaffle.completedAt = new Date().toISOString(); // Guardar fecha de finalización
-
+        this.currentRaffle.completedAt = new Date().toISOString();
+    
         this.saveRaffles();
         this.showWinners(this.currentRaffle.winners);
         this.updateDashboard();
-
+    
         this.showToast('¡Sorteo completado!', 'success');
     }
 
@@ -1507,22 +1593,18 @@ class RaffleSystem {
         return text.startsWith('Bs. ') ? parseFloat(text.replace('Bs. ', '')) : null;
     }
 
-    copyPaymentInfo(button) {
-        const phoneNumberEl = document.getElementById('payment-phone-number');
-        const phoneNumber = phoneNumberEl.textContent;
-
-        navigator.clipboard.writeText(phoneNumber).then(() => {
-            this.showToast('Número de teléfono copiado', 'success');
+    copyTextToClipboard(button, text, successMessage) {
+        navigator.clipboard.writeText(text).then(() => {
+            this.showToast(successMessage, 'success');
             // Cambiar ícono para dar feedback visual
             const icon = button.querySelector('i');
-            icon.classList.remove('far', 'fa-copy');
-            icon.classList.add('fas', 'fa-check');
+            const originalClasses = Array.from(icon.classList);
+            icon.className = 'fas fa-check';
             setTimeout(() => {
-                icon.classList.remove('fas', 'fa-check');
-                icon.classList.add('far', 'fa-copy');
+                icon.className = originalClasses.join(' ');
             }, 2000);
         }).catch(err => {
-            this.showToast('Error al copiar el número', 'error');
+            this.showToast('Error al copiar el texto', 'error');
             console.error('Error al copiar: ', err);
         });
     }
