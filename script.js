@@ -1,7 +1,11 @@
 // Sistema de Rifas - JavaScript
 class RaffleSystem {
     constructor() {
-        this.apiBaseUrl = 'http://localhost:3000'; // URL base para la API (desarrollo local)
+        // IMPORTANTE: Reemplaza <TU_IP_LOCAL_AQUI> con la dirección IP de tu PC en la red local.
+        // La URL base de la API ahora es una ruta relativa.
+        // Esto permite que el frontend se comunique con el backend sin importar
+        // la IP o el dominio, siempre que se sirvan desde el mismo origen.
+        this.apiBaseUrl = ''; // URL base para la API (ruta relativa)
         this.raffles = this.loadRaffles();
         this.settings = this.loadSettings(); // Las configuraciones siguen en localStorage
         this.currentRaffle = null;
@@ -1769,7 +1773,6 @@ class RaffleSystem {
         this.settings.paymentMethods.forEach(method => {
             this.addPaymentMethodField(method);
         });
-        this.populatePaymentMethodSelector();
     }
 
     addPaymentMethodField(methodName = '') {
@@ -1796,7 +1799,6 @@ class RaffleSystem {
 
         this.settings.paymentMethods = methods;
         this.saveSettings();
-        this.populatePaymentMethodSelector();
         this.hideLoading(button);
         this.showToast('Métodos de pago guardados.', 'success');
     }
@@ -2021,27 +2023,34 @@ class RaffleSystem {
 
         this.showLoading(submitButton);
 
-        // Actualizar datos
-        const participant = this.currentRaffle.participants[participantIndex];
-        participant.name = name;
-        participant.phone = phone; // eslint-disable-line
-        participant.email = email;
+        const updatedData = {
+            name: name,
+            phone: phone,
+            email: email
+        };
 
-        fetch(`${this.apiBaseUrl}/api/raffles/${this.currentRaffle._id}`, {
+        // Usar el endpoint dedicado para actualizar participantes
+        fetch(`${this.apiBaseUrl}/api/participants/${participantId}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(this.currentRaffle)
+            body: JSON.stringify(updatedData)
         })
         .then(response => {
             if (!response.ok) throw new Error('Error al actualizar el participante.');
+            return response.json();
+        })
+        .then(updatedParticipant => {
+            // Actualizar el participante en el estado local
+            this.currentRaffle.participants[participantIndex] = updatedParticipant;
             this.closeCurrentModal();
-            this.hideLoading(submitButton);
             // Recargar la lista para mostrar los cambios
-            this.loadParticipants(this.currentRaffle._id);
+            this.loadParticipants(this.currentRaffle._id, true);
             this.showToast('Participante actualizado exitosamente.', 'success');
         })
         .catch(error => {
             this.showToast(error.message, 'error');
+        })
+        .finally(() => {
             this.hideLoading(submitButton);
         });
     }
