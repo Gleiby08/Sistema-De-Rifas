@@ -1127,14 +1127,18 @@ class RaffleSystem {
             });
 
             if (!response.ok) {
-                throw new Error(`Error del servidor: ${response.statusText}`);
+                // Intentamos leer el mensaje de error específico del backend.
+                const errorData = await response.json().catch(() => null); // Evita un error si la respuesta no es JSON.
+                const errorMessage = errorData ? errorData.message : `Error del servidor: ${response.statusText}`;
+                throw new Error(errorMessage);
             }
 
             this.showToast('Correo de confirmación enviado.', 'success');
 
         } catch (error) {
             console.error('Error al llamar a la API para enviar el correo:', error);
-            this.showToast('Error al enviar el correo de confirmación.', 'error');
+            // Mostramos el mensaje de error detallado que hemos capturado.
+            this.showToast(error.message, 'error');
         }
     }
 
