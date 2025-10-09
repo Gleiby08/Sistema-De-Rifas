@@ -3,7 +3,14 @@
 // Importamos 'path' para construir rutas de archivo de forma segura
 const path = require('path');
 // Cargamos las variables de entorno desde el archivo .env en la raíz del proyecto
-require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
+const dotenvResult = require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
+
+// Verificamos si dotenv cargó las variables correctamente y si MONGODB_URI está presente
+if (dotenvResult.error || !process.env.MONGODB_URI) {
+    console.error('FATAL ERROR: No se pudo cargar el archivo .env o la variable MONGODB_URI no está definida.');
+    process.exit(1);
+}
+
 const express = require('express');
 const nodemailer = require('nodemailer');
 const fetch = require('node-fetch'); // Importamos node-fetch para usar fetch en el backend
@@ -118,10 +125,17 @@ app.put('/api/participants/:id', async (req, res) => {
 // DELETE /api/raffles/:id - Eliminar una rifa
 app.delete('/api/raffles/:id', async (req, res) => {
     try {
-        const deletedRaffle = await Raffle.findByIdAndDelete(req.params.id);
-        if (!deletedRaffle) {
+        const raffle = await Raffle.findById(req.params.id);
+        if (!raffle) {
             return res.status(404).json({ message: 'Rifa no encontrada para eliminar.' });
         }
+
+        // Eliminar todos los participantes asociados a esta rifa
+        await Participant.deleteMany({ _id: { $in: raffle.participants } });
+
+        // Ahora, eliminar la rifa
+        await Raffle.findByIdAndDelete(req.params.id);
+
         res.json({ message: 'Rifa eliminada exitosamente.' });
     } catch (error) {
         console.error(`Error al eliminar la rifa ${req.params.id}:`, error);
