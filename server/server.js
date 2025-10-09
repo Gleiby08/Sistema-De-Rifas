@@ -2,8 +2,8 @@
 
 // Importamos 'path' para construir rutas de archivo de forma segura
 const path = require('path');
-// Le decimos a dotenv que cargue el archivo .env que está en la misma carpeta que este script
-require('dotenv').config({ path: path.resolve(__dirname, '.env') }); 
+// Cargamos las variables de entorno desde el archivo .env en la raíz del proyecto
+require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
 const express = require('express');
 const nodemailer = require('nodemailer');
 const fetch = require('node-fetch'); // Importamos node-fetch para usar fetch en el backend
