@@ -148,7 +148,7 @@ app.delete('/api/raffles/:raffleId/participants/:participantId', async (req, res
         const numbersToRemove = participant.numbers;
 
         // Eliminar la referencia del participante del array en la rifa
-        raffle.participants.pull(participantId);
+        raffle.participants.pull(participant._id);
 
         // Eliminar los números del participante de la lista de números vendidos
         raffle.soldNumbers = raffle.soldNumbers.filter(num => !numbersToRemove.includes(num));
