@@ -39,11 +39,22 @@ class RaffleSystem {
 
     // Carga inicial de rifas desde la base de datos
     async loadRafflesFromDB() {
+        const recentRafflesList = document.getElementById('recent-raffles-list');
+        // Mostrar un indicador de carga mientras se obtienen los datos
+        if (recentRafflesList) {
+            recentRafflesList.innerHTML = '<div class="list-loader"><div class="spinner"></div><p>Cargando rifas...</p></div>';
+        }
         try {
             const response = await fetch(`${this.apiBaseUrl}/api/raffles`);
             if (!response.ok) throw new Error('No se pudieron cargar las rifas desde el servidor.');
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
+            if (!contentType.includes('application/json')) {
+                // If the server returned HTML (e.g. index.html) or plain text, read it and show a clearer error
+                const text = await response.text();
+                throw new Error(`Respuesta inválida del servidor (no JSON). Respuesta: ${text.substring(0, 200)}`);
+            }
             this.raffles = await response.json();
-            this.updateDashboard();
+            this.updateDashboard(); // Esto incluye la llamada a updateRecentRaffles()
             this.updateRaffleSelectors();
         } catch (error) {
             this.showToast(error.message, 'error');
@@ -444,9 +455,20 @@ class RaffleSystem {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(formData)
             })
-            .then(response => {
+            .then(async (response) => {
+                const contentType = (response.headers.get('content-type') || '').toLowerCase();
                 if (!response.ok) {
-                    return response.json().then(err => { throw new Error(err.message || 'Error del servidor') });
+                    if (contentType.includes('application/json')) {
+                        const err = await response.json().catch(() => null);
+                        throw new Error((err && err.message) ? err.message : 'Error del servidor');
+                    } else {
+                        const text = await response.text().catch(() => '');
+                        throw new Error(`Error del servidor: ${text.substring(0, 200)}`);
+                    }
+                }
+                if (!contentType.includes('application/json')) {
+                    const text = await response.text().catch(() => '');
+                    throw new Error(`Respuesta inválida del servidor (no JSON). Respuesta: ${text.substring(0, 200)}`);
                 }
                 return response.json();
             })
@@ -780,8 +802,7 @@ class RaffleSystem {
     }
 
     // Participantes
-    loadParticipants(raffleId, fromGoTo = false) {
-        const raffle = this.raffles.find(r => r._id === raffleId); // eslint-disable-line
+    async loadParticipants(raffleId, fromGoTo = false) {
         const participantsContent = document.getElementById('participants-content');
         const addParticipantForm = document.getElementById('add-participant-form');
         const exportBtn = document.getElementById('export-pdf-btn');
@@ -794,7 +815,7 @@ class RaffleSystem {
             return;
         }
 
-        if (!raffle) {
+        if (!raffleId) {
             participantsContent.innerHTML = '<p class="no-data">Selecciona una rifa para ver los participantes</p>';
             if (addParticipantForm) addParticipantForm.style.display = 'none';
             exportBtn.style.display = 'none';
@@ -803,13 +824,23 @@ class RaffleSystem {
             return; 
         }
 
-        this.currentRaffle = raffle; 
-        
         // Mostrar cargador inmediatamente
         participantsContent.innerHTML = `<div class="list-loader"><div class="spinner"></div></div>`;
 
-        // Usar un pequeño timeout para que el navegador renderice el cargador antes de procesar la lista
-        setTimeout(() => {
+        try {
+            // Llamar a la nueva ruta para obtener la rifa con los participantes completos
+            const response = await fetch(`${this.apiBaseUrl}/api/raffles/${raffleId}`);
+            if (!response.ok) {
+                throw new Error('No se pudo cargar la información de la rifa.');
+            }
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
+            if (!contentType.includes('application/json')) {
+                const text = await response.text();
+                throw new Error(`Respuesta inválida del servidor (no JSON). Respuesta: ${text.substring(0, 200)}`);
+            }
+            const raffle = await response.json();
+            this.currentRaffle = raffle;
+
             if (raffle.participants.length === 0) {
                 searchContainer.style.display = 'none';
                 participantsContent.innerHTML = '<p class="no-data">No hay participantes registrados</p>';
@@ -817,7 +848,7 @@ class RaffleSystem {
                 searchContainer.style.display = 'block';
                 this.renderParticipants(raffle.participants, raffle._id);
             }
-    
+
             // Ocultar formulario si la rifa está llena
             if (raffle.soldNumbers.length >= raffle.maxNumbers) {
                 if (addParticipantForm) addParticipantForm.style.display = 'none';
@@ -829,7 +860,11 @@ class RaffleSystem {
             }
             exportBtn.style.display = 'inline-flex';
             document.getElementById('participant-search').value = ''; // Limpiar búsqueda anterior
-        }, 200); // 200ms es suficiente para que el efecto sea visible
+        } catch (error) {
+            this.showToast(error.message, 'error');
+            participantsContent.innerHTML = '<p class="no-data error">Error al cargar los participantes.</p>';
+            console.error(error);
+        }
     }
 
     renderParticipants(participants, raffleId) {
@@ -975,9 +1010,20 @@ class RaffleSystem {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(finalParticipant)
         })
-        .then(response => {
+        .then(async (response) => {
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
             if (!response.ok) {
-                return response.json().then(err => { throw new Error(err.message || 'Error al guardar el participante.') });
+                if (contentType.includes('application/json')) {
+                    const err = await response.json().catch(() => null);
+                    throw new Error((err && err.message) ? err.message : 'Error al guardar el participante.');
+                } else {
+                    const text = await response.text().catch(() => '');
+                    throw new Error(`Error al guardar el participante: ${text.substring(0, 200)}`);
+                }
+            }
+            if (!contentType.includes('application/json')) {
+                const text = await response.text().catch(() => '');
+                throw new Error(`Respuesta inválida del servidor (no JSON). Respuesta: ${text.substring(0, 200)}`);
             }
             return response.json();
         })
@@ -992,8 +1038,24 @@ class RaffleSystem {
                 body: JSON.stringify({ soldNumbers: this.currentRaffle.soldNumbers }) // Solo enviamos los números vendidos
             });
         })
-        .then(response => {
-            if (!response.ok) throw new Error('Error al actualizar los números vendidos de la rifa.');
+        .then(async (response) => {
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
+            if (!response.ok) {
+                if (contentType.includes('application/json')) {
+                    const err = await response.json().catch(() => null);
+                    throw new Error((err && err.message) ? err.message : 'Error al actualizar los números vendidos de la rifa.');
+                } else {
+                    const text = await response.text().catch(() => '');
+                    throw new Error(`Error al actualizar los números vendidos de la rifa: ${text.substring(0, 200)}`);
+                }
+            }
+            if (!contentType.includes('application/json')) {
+                const text = await response.text().catch(() => '');
+                throw new Error(`Respuesta inválida del servidor (no JSON). Respuesta: ${text.substring(0, 200)}`);
+            }
+            return response.json();
+        })
+        .then((updatedRaffle) => {
             // Limpiar formularios y actualizar UI
             document.getElementById('buy-ticket-form').reset();
             document.getElementById('buy-total-amount').value = '$0.00';
@@ -1032,11 +1094,11 @@ class RaffleSystem {
                     <p>Teléfono: ${participant.phone || 'No proporcionado'}</p>
                     <p><strong>Registrado:</strong> ${new Date(participant.registeredAt).toLocaleString()}</p>
                     <p>Referencia: <strong>${participant.referenceNumber || 'N/A'}</strong> ${screenshotLink}</p>
-                    <p>Método de Pago: <strong>${participant.paymentMethod}</strong></p>
-                    <p>Monto: $${participant.amount.toFixed(2)}</p>
+                    <p>Método de Pago: <strong>${participant.paymentMethod || 'N/A'}</strong></p>
+                    <p>Monto: $${(participant.amount || 0).toFixed(2)}</p>
                 </div>
                 <div class="participant-numbers">
-                    ${participant.numbers.map(num => `<span class="number-badge">${num}</span>`).join('')}
+                    ${(participant.numbers || []).map(num => `<span class="number-badge">${num}</span>`).join('')}
                 </div>
                 <div class="participant-actions">
                     <button class="btn-toggle-status ${participant.status === 'paid' ? 'pending' : 'paid'}" data-raffle-id="${raffleId}" data-participant-id="${participant._id}" title="Cambiar a ${participant.status === 'paid' ? 'Pendiente' : 'Pagado'}">
@@ -1425,16 +1487,27 @@ class RaffleSystem {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(this.currentRaffle)
         })
-        .then(response => {
-            if (!response.ok) throw new Error('Error al guardar el resultado del sorteo.');
-            
+        .then(async (response) => {
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
+            if (!response.ok) {
+                if (contentType.includes('application/json')) {
+                    const err = await response.json().catch(() => null);
+                    throw new Error((err && err.message) ? err.message : 'Error al guardar el resultado del sorteo.');
+                }
+                const text = await response.text().catch(() => '');
+                throw new Error(`Error al guardar el resultado del sorteo: ${text.substring(0,200)}`);
+            }
+            // Not strictly necessary to parse JSON here, but keep parity
+            if (contentType.includes('application/json')) await response.json().catch(() => null);
+
             // Ahora, eliminamos los participantes de la base de datos en segundo plano
             participantIdsToDelete.forEach(pId => {
                 fetch(`${this.apiBaseUrl}/api/raffles/${this.currentRaffle._id}/participants/${pId}`, {
                     method: 'DELETE'
+                }).then(resp => {
+                    if (!resp.ok) console.error(`Fallo al eliminar participante ${pId} después del sorteo: HTTP ${resp.status}`);
                 }).catch(err => console.error(`Fallo al eliminar participante ${pId} después del sorteo:`, err));
             });
-
 
             this.showWinners(this.currentRaffle.winners);
             this.updateDashboard();
@@ -1907,8 +1980,18 @@ class RaffleSystem {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(updatedData)
             })
-            .then(response => {
-                if (!response.ok) throw new Error('Error al actualizar la rifa.');
+            .then(async (response) => {
+                const contentType = (response.headers.get('content-type') || '').toLowerCase();
+                if (!response.ok) {
+                    if (contentType.includes('application/json')) {
+                        const err = await response.json().catch(() => null);
+                        throw new Error((err && err.message) ? err.message : 'Error al actualizar la rifa.');
+                    }
+                    const text = await response.text().catch(() => '');
+                    throw new Error(`Error al actualizar la rifa: ${text.substring(0,200)}`);
+                }
+                // Si es JSON, consumirlo para evitar problemas con algunos servidores
+                if (contentType.includes('application/json')) await response.json().catch(() => null);
                 // Recargamos los datos desde la DB para asegurar consistencia
                 this.loadRafflesFromDB(); 
                 this.closeEditModal();
@@ -1982,8 +2065,20 @@ class RaffleSystem {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(updatedData)
         })
-        .then(response => {
-            if (!response.ok) throw new Error('Error al actualizar el participante.');
+        .then(async (response) => {
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
+            if (!response.ok) {
+                if (contentType.includes('application/json')) {
+                    const err = await response.json().catch(() => null);
+                    throw new Error((err && err.message) ? err.message : 'Error al actualizar el participante.');
+                }
+                const text = await response.text().catch(() => '');
+                throw new Error(`Error al actualizar el participante: ${text.substring(0,200)}`);
+            }
+            if (!contentType.includes('application/json')) {
+                const text = await response.text().catch(() => '');
+                throw new Error(`Respuesta inválida del servidor (no JSON). Respuesta: ${text.substring(0,200)}`);
+            }
             return response.json();
         })
         .then(updatedParticipant => {
@@ -2028,9 +2123,19 @@ class RaffleSystem {
         fetch(`${this.apiBaseUrl}/api/raffles/${raffleId}/participants/${participantId}`, {
             method: 'DELETE'
         })
-        .then(response => {
+        .then(async (response) => {
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
             if (!response.ok) {
-                return response.json().then(err => { throw new Error(err.message || 'Error del servidor') });
+                if (contentType.includes('application/json')) {
+                    const err = await response.json().catch(() => null);
+                    throw new Error((err && err.message) ? err.message : 'Error del servidor');
+                }
+                const text = await response.text().catch(() => '');
+                throw new Error(`Error del servidor: ${text.substring(0,200)}`);
+            }
+            if (!contentType.includes('application/json')) {
+                const text = await response.text().catch(() => '');
+                throw new Error(`Respuesta inválida del servidor (no JSON). Respuesta: ${text.substring(0,200)}`);
             }
             return response.json();
         })
@@ -2079,10 +2184,19 @@ class RaffleSystem {
         fetch(`${this.apiBaseUrl}/api/raffles/${this.deletingRaffleId}`, {
             method: 'DELETE'
         })
-        .then(response => {
+        .then(async (response) => {
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
             if (!response.ok) {
-                // Si el servidor devuelve un error, lo mostramos.
-                return response.json().then(err => { throw new Error(err.message || 'Error del servidor') });
+                if (contentType.includes('application/json')) {
+                    const err = await response.json().catch(() => null);
+                    throw new Error((err && err.message) ? err.message : 'Error del servidor');
+                }
+                const text = await response.text().catch(() => '');
+                throw new Error(`Error del servidor: ${text.substring(0,200)}`);
+            }
+            if (!contentType.includes('application/json')) {
+                const text = await response.text().catch(() => '');
+                throw new Error(`Respuesta inválida del servidor (no JSON). Respuesta: ${text.substring(0,200)}`);
             }
             return response.json();
         })
@@ -2132,8 +2246,16 @@ class RaffleSystem {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(raffle)
         })
-        .then(response => {
-            if (!response.ok) throw new Error('Error al reiniciar la rifa.');
+        .then(async (response) => {
+            const contentType = (response.headers.get('content-type') || '').toLowerCase();
+            if (!response.ok) {
+                if (contentType.includes('application/json')) {
+                    const err = await response.json().catch(() => null);
+                    throw new Error((err && err.message) ? err.message : 'Error al reiniciar la rifa.');
+                }
+                const text = await response.text().catch(() => '');
+                throw new Error(`Error al reiniciar la rifa: ${text.substring(0,200)}`);
+            }
             this.closeResetModal();
             this.updateDashboard();
             this.loadDrawInterface(raffle._id); // Recargar la interfaz de sorteo

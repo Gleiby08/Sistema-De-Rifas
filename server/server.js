@@ -50,13 +50,23 @@ if (typeof globalThis.fetch === 'undefined') {
 
 // --- Rutas de la API ---
 
-// --- API de Rifas (CRUD) ---
+// =================================================================
+// RUTAS DE RIFAS (/api/raffles)
+// =================================================================
 
-// GET /api/raffles - Obtener todas las rifas
+// OBTENER TODAS LAS RIFAS
 app.get('/api/raffles', async (req, res) => {
     try {
-        // Usamos .populate() para cargar los datos de los participantes en cada rifa
-        const raffles = await Raffle.find().populate('participants').sort({ createdAt: -1 });
+        // Optimización: En lugar de usar .populate() que puede ser muy lento si hay
+        // muchos participantes, obtenemos las rifas y luego agregamos el conteo
+        // de participantes a cada una. Esto es mucho más eficiente.
+        const rafflesData = await Raffle.find().sort({ createdAt: -1 }).lean(); // .lean() para objetos JS planos
+
+        const raffles = rafflesData.map(raffle => ({
+            ...raffle,
+            participants: raffle.participants || [] // Aseguramos que 'participants' sea un array
+        }));
+
         res.json(raffles);
     } catch (error) {
         console.error('Error al obtener las rifas:', error);
@@ -64,7 +74,22 @@ app.get('/api/raffles', async (req, res) => {
     }
 });
 
-// POST /api/raffles - Crear una nueva rifa
+// OBTENER UNA RIFA ESPECÍFICA (con participantes)
+app.get('/api/raffles/:id', async (req, res) => {
+    try {
+        // Usamos .populate() para cargar los datos completos de los participantes
+        const raffle = await Raffle.findById(req.params.id).populate('participants');
+        if (!raffle) {
+            return res.status(404).json({ message: 'Rifa no encontrada.' });
+        }
+        res.json(raffle);
+    } catch (error) {
+        console.error(`Error al obtener la rifa ${req.params.id}:`, error);
+        res.status(500).json({ message: 'Error del servidor al obtener la rifa.' });
+    }
+});
+
+// CREAR UNA NUEVA RIFA
 app.post('/api/raffles', async (req, res) => {
     try {
         // El cuerpo de la petición (req.body) ya debe tener el formato correcto
@@ -77,7 +102,7 @@ app.post('/api/raffles', async (req, res) => {
     }
 });
 
-// PUT /api/raffles/:id - Actualizar una rifa existente
+// ACTUALIZAR UNA RIFA EXISTENTE
 app.put('/api/raffles/:id', async (req, res) => {
     try {
         // Ahora, simplemente actualizamos la rifa con los datos que vienen en el body.
@@ -92,37 +117,7 @@ app.put('/api/raffles/:id', async (req, res) => {
     }
 });
 
-// POST /api/participants - Crear un nuevo participante
-app.post('/api/participants', async (req, res) => {
-    try {
-        const newParticipant = new Participant(req.body);
-        await newParticipant.save();
-
-        // Añadir la referencia del participante a la rifa correspondiente
-        await Raffle.findByIdAndUpdate(newParticipant.raffle, { $addToSet: { participants: newParticipant._id } });
-
-        res.status(201).json(newParticipant);
-    } catch (error) {
-        console.error('Error al crear el participante:', error);
-        res.status(400).json({ message: 'Error al crear el participante.', error: error.message });
-    }
-});
-
-// PUT /api/participants/:id - Actualizar un participante
-app.put('/api/participants/:id', async (req, res) => {
-    try {
-        const updatedParticipant = await Participant.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
-        if (!updatedParticipant) {
-            return res.status(404).json({ message: 'Participante no encontrado.' });
-        }
-        res.json(updatedParticipant);
-    } catch (error) {
-        console.error(`Error al actualizar el participante ${req.params.id}:`, error);
-        res.status(400).json({ message: 'Error al actualizar el participante.', error: error.message });
-    }
-});
-
-// DELETE /api/raffles/:id - Eliminar una rifa
+// ELIMINAR UNA RIFA (y sus participantes asociados)
 app.delete('/api/raffles/:id', async (req, res) => {
     try {
         const raffle = await Raffle.findById(req.params.id);
@@ -143,7 +138,7 @@ app.delete('/api/raffles/:id', async (req, res) => {
     }
 });
 
-// DELETE /api/raffles/:raffleId/participants/:participantId - Eliminar un participante de una rifa
+// ELIMINAR UN PARTICIPANTE DE UNA RIFA ESPECÍFICA
 app.delete('/api/raffles/:raffleId/participants/:participantId', async (req, res) => {
     try {
         const { raffleId, participantId } = req.params;
@@ -168,14 +163,57 @@ app.delete('/api/raffles/:raffleId/participants/:participantId', async (req, res
         raffle.soldNumbers = raffle.soldNumbers.filter(num => !numbersToRemove.includes(num));
 
         await raffle.save();
-        res.json({ message: 'Participante eliminado exitosamente.', updatedRaffle: await Raffle.findById(raffleId).populate('participants') });
+        // Devolvemos la rifa actualizada con la lista de participantes populada
+        const updatedRaffle = await Raffle.findById(raffleId).populate('participants');
+        // Enviamos una respuesta JSON para que el frontend la procese correctamente.
+        res.status(200).json({ message: 'Participante eliminado exitosamente.', updatedRaffle });
     } catch (error) {
         console.error(`Error al eliminar participante:`, error);
         res.status(500).json({ message: 'Error del servidor al eliminar el participante.' });
     }
 });
 
-// La ruta que nuestro frontend llamará para enviar el correo
+
+// =================================================================
+// RUTAS DE PARTICIPANTES (/api/participants)
+// =================================================================
+
+
+// CREAR UN NUEVO PARTICIPANTE
+app.post('/api/participants', async (req, res) => {
+    try {
+        const newParticipant = new Participant(req.body);
+        await newParticipant.save();
+
+        // Añadir la referencia del participante a la rifa correspondiente
+        await Raffle.findByIdAndUpdate(newParticipant.raffle, { $addToSet: { participants: newParticipant._id } });
+
+        res.status(201).json(newParticipant);
+    } catch (error) {
+        console.error('Error al crear el participante:', error);
+        res.status(400).json({ message: 'Error al crear el participante.', error: error.message });
+    }
+});
+
+// ACTUALIZAR UN PARTICIPANTE
+app.put('/api/participants/:id', async (req, res) => {
+    try {
+        const updatedParticipant = await Participant.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+        if (!updatedParticipant) {
+            return res.status(404).json({ message: 'Participante no encontrado.' });
+        }
+        res.json(updatedParticipant);
+    } catch (error) {
+        console.error(`Error al actualizar el participante ${req.params.id}:`, error);
+        res.status(400).json({ message: 'Error al actualizar el participante.', error: error.message });
+    }
+});
+
+// =================================================================
+// RUTAS DE SERVICIOS (ej. Correo)
+// =================================================================
+
+// ENVIAR CORREO DE CONFIRMACIÓN
 app.post('/api/send-confirmation', async (req, res) => {
     // Obtenemos los datos que el frontend nos envió
     const { to_email, participant_name, raffle_name, numbers_list_html } = req.body;
@@ -215,18 +253,22 @@ app.post('/api/send-confirmation', async (req, res) => {
     }
 });
 
-// --- Servir Archivos Estáticos (Frontend) ---
-// IMPORTANTE: Esta sección debe ir DESPUÉS de todas las rutas de la API.
-// Esto asegura que las peticiones a /api/* sean manejadas por la API y no se busquen como archivos.
+
+// =================================================================
+// SERVIR ARCHIVOS ESTÁTICOS (FRONTEND)
+// =================================================================
+// IMPORTANTE: Esta sección debe ir DESPUÉS de todas las rutas de la API para que no interfiera con ellas.
+
+// Sirve los archivos del frontend (HTML, CSS, JS) desde la carpeta raíz del proyecto.
 app.use(express.static(path.join(__dirname, '..')));
 
 // Ruta "catch-all" para servir index.html en cualquier otra petición que no sea de la API.
-// Esto es útil para el enrutamiento del lado del cliente si lo añades en el futuro.
+// Esto es clave para que las SPA (Single Page Applications) funcionen correctamente.
 app.get('*', (req, res) => {
     res.sendFile(path.join(__dirname, '..', 'index.html'));
 });
 
-// --- Iniciar el servidor ---
+// Iniciar el servidor
 app.listen(PORT, () => {
     console.log(`Servidor corriendo en http://localhost:${PORT}`);
 });
