@@ -3,10 +3,12 @@
 // Importamos 'path' para construir rutas de archivo de forma segura
 const path = require('path');
 // Cargamos las variables de entorno desde el archivo .env en la raíz del proyecto
-const dotenvResult = require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
+// Esto es principalmente para desarrollo local. En producción (Render), las variables se establecen en el dashboard.
+require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
 
-// Verificamos si dotenv cargó las variables correctamente y si MONGODB_URI está presente
-if (dotenvResult.error || !process.env.MONGODB_URI) {
+// Verificamos que la variable MONGODB_URI esté presente, ya sea desde .env o desde el entorno de Render.
+// Esta es la comprobación más importante.
+if (!process.env.MONGODB_URI) {
     console.error('FATAL ERROR: No se pudo cargar el archivo .env o la variable MONGODB_URI no está definida.');
     process.exit(1);
 }
