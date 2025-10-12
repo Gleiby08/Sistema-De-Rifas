@@ -19,12 +19,13 @@
   },
   "homepage": "https://github.com/Gleiby08/Sistema-De-Rifas#readme",
   "dependencies": {
+    "@sendgrid/mail": "^8.1.6",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^4.19.2",
-    "node-fetch": "^2.7.0",
-    "node-cron": "^3.0.3",
     "mongoose": "^8.19.1",
+    "node-cron": "^3.0.3",
+    "node-fetch": "^2.7.0",
     "nodemailer": "^7.0.9"
   }
 }

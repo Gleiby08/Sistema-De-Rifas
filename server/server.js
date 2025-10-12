@@ -14,7 +14,7 @@ if (!process.env.MONGODB_URI) {
 }
 
 const express = require('express');
-const nodemailer = require('nodemailer');
+const sgMail = require('@sendgrid/mail'); // Importamos SendGrid
 const fetch = require('node-fetch'); // Importamos node-fetch para usar fetch en el backend
 const cors = require('cors');
 const connectDB = require('./database'); // Importamos la función de conexión
@@ -39,46 +39,14 @@ app.use(express.urlencoded({ limit: '100mb', extended: true }));
 // --- Conectar a la Base de Datos ---
 connectDB();
 
-// --- Configuración de Nodemailer ---
-// Creamos un "transportador" que sabe cómo enviar correos a través de Gmail
-// Se utiliza una configuración explícita (host, port, secure) en lugar de solo `service: 'gmail'`
-// para mejorar la compatibilidad y evitar problemas de "Connection timeout" en entornos de servidor como Render.
-const transporter = nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 465, // Cambiamos al puerto 465, que usa SSL/TLS desde el inicio.
-    secure: true, // `secure: true` es obligatorio para el puerto 465.
-    auth: {
-        user: process.env.EMAIL_USER, // Tu correo desde las variables de entorno
-        pass: process.env.EMAIL_PASS, // Tu contraseña de aplicación desde las variables de entorno
-    },
-    // Opciones adicionales para mejorar la resiliencia en entornos de nube
-    tls: {
-        rejectUnauthorized: false // Necesario en algunos entornos para evitar errores de certificado
-    },
-});
+// --- Configuración de SendGrid ---
+// Establecemos la clave de API que leeremos desde las variables de entorno.
+sgMail.setApiKey(process.env.SENDGRID_API_KEY);
 
 // Polyfill para fetch si no está disponible globalmente en Node.js < 18
 // Esto asegura que `fetch` funcione en el backend.
 if (typeof globalThis.fetch === 'undefined') {
     globalThis.fetch = require('node-fetch');
-}
-
-// =================================================================
-// RUTA DE VERIFICACIÓN DE NODEMAILER (PARA DEBUGGING EN RENDER)
-// =================================================================
-// Esta ruta nos permite probar si Nodemailer puede conectarse a Gmail.
-// Para usarla, sube el código a Render y luego visita https://tu-dominio.onrender.com/api/check-email
-app.get('/api/check-email', async (req, res) => {
-    try {
-        // Intenta verificar la conexión y la autenticación con el servidor SMTP de Gmail
-        await transporter.verify();
-        res.status(200).json({ success: true, message: 'Conexión con Gmail verificada exitosamente. Nodemailer está listo para enviar correos.' });
-    } catch (error) {
-        console.error('Error en la verificación de Nodemailer:', error);
-        // Devolvemos el error completo para poder diagnosticarlo. Si es "Connection timeout", el puerto está bloqueado.
-        res.status(500).json({ success: false, message: 'Fallo en la verificación de Nodemailer.', error: { message: error.message, code: error.code } });
-    }
-});
 
 // --- Rutas de la API ---
 
@@ -255,10 +223,10 @@ app.post('/api/send-confirmation', async (req, res) => {
         return res.status(400).json({ message: 'Faltan datos para enviar el correo.' });
     }
 
-    // Opciones del correo para Nodemailer
-    const mailOptions = {
-        from: `"Sistema de Rifas" <${process.env.EMAIL_USER}>`,
+    // Opciones del correo para SendGrid
+    const msg = {
         to: to_email,
+        from: process.env.SENDGRID_VERIFIED_SENDER, // DEBE ser la dirección que verificaste en SendGrid
         subject: `Confirmación de tu participación en la rifa "${raffle_name}"`,
         html: `
             <p>¡Hola, ${participant_name}!</p>
@@ -272,8 +240,8 @@ app.post('/api/send-confirmation', async (req, res) => {
     };
 
     try {
-        // Intentamos enviar el correo con Nodemailer
-        await transporter.sendMail(mailOptions);
+        // Intentamos enviar el correo con SendGrid
+        await sgMail.send(msg);
         console.log(`Correo de confirmación enviado a: ${to_email}`);
         res.status(200).json({ message: 'Correo enviado exitosamente.' });
     } catch (error) {
@@ -309,4 +277,4 @@ app.get('*', (req, res) => {
 // Iniciar el servidor
 app.listen(PORT, () => {
     console.log(`Servidor corriendo en http://localhost:${PORT}`);
-});
+});}
