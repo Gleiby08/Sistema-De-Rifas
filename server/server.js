@@ -47,6 +47,7 @@ sgMail.setApiKey(process.env.SENDGRID_API_KEY);
 // Esto asegura que `fetch` funcione en el backend.
 if (typeof globalThis.fetch === 'undefined') {
     globalThis.fetch = require('node-fetch');
+}
 
 // --- Rutas de la API ---
 
@@ -277,4 +278,4 @@ app.get('*', (req, res) => {
 // Iniciar el servidor
 app.listen(PORT, () => {
     console.log(`Servidor corriendo en http://localhost:${PORT}`);
-});}
+});
