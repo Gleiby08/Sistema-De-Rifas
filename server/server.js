@@ -57,10 +57,6 @@ const transporter = nodemailer.createTransport({
     socketTimeout: 30000, // Tiempo de espera para la inactividad del socket (30 segundos).
     connectionTimeout: 15000, // Tiempo de espera para establecer la conexión (15 segundos).
     greetingTimeout: 10000, // Tiempo de espera para el saludo del servidor SMTP (10 segundos).
-    retry: {
-        max: 3, // Número máximo de reintentos en caso de fallo.
-        delay: 5000, // Espera 5 segundos entre cada reintento.
-    },
     tls: {
         rejectUnauthorized: false // Necesario en algunos entornos de servidor para evitar errores de certificado
     },
