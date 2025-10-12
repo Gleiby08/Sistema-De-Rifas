@@ -278,29 +278,21 @@ app.post('/api/send-confirmation', async (req, res) => {
 // SERVIR ARCHIVOS ESTÁTICOS (FRONTEND)
 // =================================================================
 // IMPORTANTE: Esta sección debe ir DESPUÉS de todas las rutas de la API para que no interfiera con ellas.
-
-// Sirve los archivos principales del frontend (HTML, CSS, JS) desde la carpeta raíz del proyecto.
-app.use(express.static(path.join(__dirname, '..')));
-// Iniciar el servidor
-app.listen(PORT, () => {
-    console.log(`Servidor corriendo en http://localhost:${PORT}`);
-});
-
-// Sirve explícitamente la carpeta 'assets' (imágenes, sonidos, etc.)
 // --- Servir Archivos Estáticos del Frontend ---
 // Esta sección debe ir al FINAL, justo antes de iniciar el servidor,
 // pero la ruta catch-all ('*') debe ser la última de todas.
 
 // 1. Sirve la carpeta 'assets' (imágenes, sonidos, etc.) desde la ruta /assets
+//    Esto asegura que peticiones como /assets/logo.png se resuelvan correctamente.
 app.use('/assets', express.static(path.join(__dirname, '..', 'assets')));
 
-// Ruta "catch-all" para servir index.html en cualquier otra petición que no sea de la API.
-// Esto es clave para que las SPA (Single Page Applications) funcionen correctamente.
 // 2. Sirve los archivos estáticos principales (index.html, styles.css, script.js) desde la carpeta raíz.
+//    Esto manejará peticiones a /, /script.js, etc.
 app.use(express.static(path.join(__dirname, '..')));
 
 // 3. Ruta "catch-all": Para cualquier otra petición que no sea de API ni un archivo estático,
 //    sirve el index.html. Esto es crucial para que el enrutamiento del lado del cliente en una SPA funcione.
+//    Debe ser la ÚLTIMA ruta que se define.
 app.get('*', (req, res) => {
     res.sendFile(path.join(__dirname, '..', 'index.html'));
 });
