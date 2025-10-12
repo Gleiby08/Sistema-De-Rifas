@@ -45,11 +45,21 @@ connectDB();
 // para mejorar la compatibilidad y evitar problemas de "Connection timeout" en entornos de servidor como Render.
 const transporter = nodemailer.createTransport({
     host: 'smtp.gmail.com',
-    port: 465,
-    secure: true, // true para el puerto 465, false para otros puertos como 587
+    port: 587, // Cambiamos al puerto 587, que es el puerto estándar para SMTP con STARTTLS.
+    secure: false, // `secure: false` es necesario para el puerto 587, ya que la conexión se inicia sin cifrar y luego se actualiza a TLS.
     auth: {
         user: process.env.EMAIL_USER, // Tu correo desde el archivo .env
         pass: process.env.EMAIL_PASS, // Tu contraseña de aplicación desde .env
+    },
+    // Opciones adicionales para mejorar la resiliencia en entornos de nube
+    pool: true, // Habilita el uso de un pool de conexiones para reutilizarlas, mejorando el rendimiento.
+    maxConnections: 3, // Limita el número de conexiones simultáneas para no sobrecargar el servicio.
+    socketTimeout: 30000, // Tiempo de espera para la inactividad del socket (30 segundos).
+    connectionTimeout: 15000, // Tiempo de espera para establecer la conexión (15 segundos).
+    greetingTimeout: 10000, // Tiempo de espera para el saludo del servidor SMTP (10 segundos).
+    retry: {
+        max: 3, // Número máximo de reintentos en caso de fallo.
+        delay: 5000, // Espera 5 segundos entre cada reintento.
     },
     tls: {
         rejectUnauthorized: false // Necesario en algunos entornos de servidor para evitar errores de certificado
