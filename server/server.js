@@ -41,11 +41,18 @@ connectDB();
 
 // --- Configuración de Nodemailer ---
 // Creamos un "transportador" que sabe cómo enviar correos a través de Gmail
+// Se utiliza una configuración explícita (host, port, secure) en lugar de solo `service: 'gmail'`
+// para mejorar la compatibilidad y evitar problemas de "Connection timeout" en entornos de servidor como Render.
 const transporter = nodemailer.createTransport({
-    service: 'gmail',
+    host: 'smtp.gmail.com',
+    port: 465,
+    secure: true, // true para el puerto 465, false para otros puertos como 587
     auth: {
         user: process.env.EMAIL_USER, // Tu correo desde el archivo .env
         pass: process.env.EMAIL_PASS, // Tu contraseña de aplicación desde .env
+    },
+    tls: {
+        rejectUnauthorized: false // Necesario en algunos entornos de servidor para evitar errores de certificado
     },
 });
 
