@@ -45,8 +45,8 @@ connectDB();
 // para mejorar la compatibilidad y evitar problemas de "Connection timeout" en entornos de servidor como Render.
 const transporter = nodemailer.createTransport({
     host: 'smtp.gmail.com',
-    port: 587, // Puerto estándar para SMTP con STARTTLS.
-    secure: false, // `secure: false` es necesario para el puerto 587.
+    port: 465, // Cambiamos al puerto 465, que usa SSL/TLS desde el inicio.
+    secure: true, // `secure: true` es obligatorio para el puerto 465.
     auth: {
         user: process.env.EMAIL_USER, // Tu correo desde las variables de entorno
         pass: process.env.EMAIL_PASS, // Tu contraseña de aplicación desde las variables de entorno
