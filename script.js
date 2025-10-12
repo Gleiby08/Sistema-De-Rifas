@@ -19,11 +19,13 @@ class RaffleSystem {
         this.pendingSection = null; // Guarda la sección a la que se quiere acceder
         this.adminSortColumn = 'name'; // Columna de ordenamiento por defecto
         this.adminSortDirection = 'asc'; // Dirección de ordenamiento por defecto
+        this.lastScrollY = window.scrollY; // Para la visibilidad del footer
         this.pendingAction = null; // Guarda una acción a ejecutar después de la autenticación
         this.init();
     }
 
     async init() {
+        this.handleFooterVisibility(); // Ejecutar al inicio para establecer el estado correcto
         this.setupEventListeners();
         this.applySettings();
         await this.loadRafflesFromDB(); // Cargar rifas desde la base de datos
@@ -101,6 +103,19 @@ class RaffleSystem {
              });
         });
 
+        // Menú hamburguesa
+        document.querySelector('.hamburger-menu').addEventListener('click', () => {
+            document.querySelector('.header').classList.toggle('nav-open');
+            const isExpanded = document.querySelector('.header').classList.contains('nav-open');
+            document.querySelector('.hamburger-menu').setAttribute('aria-expanded', isExpanded);
+        });
+
+        // Visibilidad del footer al hacer scroll
+        window.addEventListener('scroll', () => this.handleFooterVisibility(), { passive: true });
+
+
+
+
         // Formulario de crear rifa
         document.getElementById('raffle-form').addEventListener('submit', (e) => {
             e.preventDefault();
@@ -145,29 +160,15 @@ class RaffleSystem {
         });
 
         // Delegación de evento para el botón de sorteo
-        document.getElementById('draw').addEventListener('click', (e) => {
-            if (e.target.id === 'start-draw' || e.target.closest('#start-draw')) {
-                e.preventDefault();
-                this.performDraw();
-            }
-        });
-
-        // Botón para copiar número de pago móvil
-        document.getElementById('copy-payment-phone-btn').addEventListener('click', (e) => {
-            const textEl = document.getElementById('payment-phone-number');
-            this.copyTextToClipboard(e.currentTarget, textEl.textContent, 'Número de teléfono copiado');
-        });
-        document.getElementById('copy-payment-id-btn').addEventListener('click', (e) => {
-            const textEl = document.getElementById('payment-id-number');
-            this.copyTextToClipboard(e.currentTarget, textEl.textContent, 'Cédula copiada');
+        document.getElementById('start-draw').addEventListener('click', (e) => {
+            e.preventDefault();
+            this.performDraw();
         });
 
         // Delegación de evento para el botón de reinicio
-        document.getElementById('draw').addEventListener('click', (e) => {
-            if (e.target.id === 'reset-raffle-btn' || e.target.closest('#reset-raffle-btn')) {
-                this.openResetModal();
-            }
-        });
+        document.getElementById('reset-raffle-btn').addEventListener('click', () => {
+            this.openResetModal();
+        })
 
         // Cálculo automático del monto en la sección de compra
         document.getElementById('buy-number-quantity').addEventListener('input', () => {
@@ -186,7 +187,7 @@ class RaffleSystem {
             } else if (e.target.closest('.delete-raffle-btn')) {
                 this.handleProtectedAction(() => this.openDeleteModal(raffleId));
             } else {
-                this.goToRaffleParticipants(raffleId);
+                this.handleProtectedAction(() => this.goToRaffleParticipants(raffleId));
             }
         });
 
@@ -262,8 +263,9 @@ class RaffleSystem {
         document.getElementById('participants-content').addEventListener('click', (e) => {
             const editBtn = e.target.closest('.btn-edit-participant');
             if (editBtn) {
-                const participantId = editBtn.closest('.participant-item').dataset.participantId;
-                this.openEditParticipantModal(participantId);
+                const participantId = editBtn.dataset.participantId;
+                const raffleId = editBtn.dataset.raffleId;
+                this.openEditParticipantModal(participantId, raffleId);
             }
 
             const deleteBtn = e.target.closest('.btn-delete-participant');
@@ -272,7 +274,7 @@ class RaffleSystem {
                 this.openDeleteParticipantModal(participantId);
             }
         });
-
+        
         // Delegación de evento para cambiar estado de participante (en Historial y Admin)
         document.body.addEventListener('click', (e) => {
             const toggleBtn = e.target.closest('.btn-toggle-status');
@@ -282,6 +284,13 @@ class RaffleSystem {
                 if (participantId && raffleId) {
                     this.toggleParticipantStatus(raffleId, participantId);
                 }
+            }
+            // Añadimos la lógica para el botón de editar desde el historial
+            const editBtn = e.target.closest('.btn-edit-participant-history');
+            if (editBtn) {
+                const participantId = editBtn.dataset.participantId;
+                const raffleId = editBtn.dataset.raffleId;
+                this.openEditParticipantModal(participantId, raffleId);
             }
         });
 
@@ -293,19 +302,40 @@ class RaffleSystem {
         document.getElementById('cancel-delete-participant-btn').addEventListener('click', () => this.closeCurrentModal());
         document.getElementById('confirm-delete-participant-btn').addEventListener('click', () => this.deleteParticipant());
 
+        // Delegación de eventos para los botones de copiar en el modal de pago
+        document.getElementById('payment-confirm-modal').addEventListener('click', (e) => {
+            const copyBtn = e.target.closest('.btn-copy');
+            if (!copyBtn) return;
+
+            if (copyBtn.id === 'copy-pago-movil-phone-btn') {
+                const textEl = document.getElementById('pago-movil-phone-number');
+                this.copyTextToClipboard(copyBtn, textEl.textContent, 'Número de teléfono copiado');
+            } else if (copyBtn.id === 'copy-pago-movil-id-btn') {
+                const textEl = document.getElementById('pago-movil-id-number');
+                this.copyTextToClipboard(copyBtn, textEl.textContent, 'Cédula copiada');
+            } else if (copyBtn.id === 'copy-binance-id-btn') {
+                const textEl = document.getElementById('binance-pay-id');
+                this.copyTextToClipboard(copyBtn, textEl.textContent, 'Binance ID copiado');
+            }
+        });
         // Modal de Términos y Condiciones
         document.getElementById('close-terms-modal-btn').addEventListener('click', () => this.closeCurrentModal());
 
         // Edición manual del dólar
-        document.getElementById('edit-dollar-btn').addEventListener('click', () => this.handleProtectedAction(() => this.toggleDollarEdit(true)));
-        document.getElementById('cancel-dollar-edit-btn').addEventListener('click', () => this.toggleDollarEdit(false));
-        document.getElementById('save-dollar-price-btn').addEventListener('click', () => {
-            const newPrice = document.getElementById('manual-dollar-input').value;
-            this.saveManualDollarPrice(newPrice);
-        });
+        document.querySelector('.header-dollar-rate').addEventListener('click', (e) => {
+            const editBtn = e.target.closest('#edit-dollar-btn');
+            const cancelBtn = e.target.closest('#cancel-dollar-edit-btn');
+            const saveBtn = e.target.closest('#save-dollar-price-btn');
 
-        // Botón de Soporte WhatsApp
-        document.getElementById('support-btn').addEventListener('click', () => this.openSupportChat());
+            if (editBtn) {
+                this.handleProtectedAction(() => this.toggleDollarEdit(true));
+            } else if (cancelBtn) {
+                this.toggleDollarEdit(false);
+            } else if (saveBtn) {
+                const newPrice = document.getElementById('manual-dollar-input').value;
+                this.saveManualDollarPrice(newPrice);
+            }
+        });
 
         // Ordenamiento de tabla en panel de admin
         document.getElementById('participants-content').addEventListener('click', (e) => {
@@ -315,11 +345,60 @@ class RaffleSystem {
             }
         });
 
+        // Navegación por pestañas en el panel de admin
+        document.querySelectorAll('.admin-tab-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                this.switchAdminTab(e.currentTarget.dataset.tab);
+            });
+        });
+
+        // Delegación de eventos para los botones de acción de la tabla de rifas
+        document.getElementById('admin-raffles-list').addEventListener('click', (e) => {
+            const button = e.target.closest('button[data-raffle-id]');
+            if (!button) return;
+
+            const raffleId = button.dataset.raffleId;
+            const action = button.dataset.action;
+
+            if (action === 'view') {
+                this.goToRaffleParticipants(raffleId);
+            } else if (action === 'edit') {
+                this.handleProtectedAction(() => this.openEditModal(raffleId));
+            } else if (action === 'delete') {
+                this.handleProtectedAction(() => this.openDeleteModal(raffleId));
+            }
+        });
+
     }
 
+    // Visibilidad del Footer al hacer Scroll
+    handleFooterVisibility() {
+        const footer = document.querySelector('.site-footer');
+        if (!footer) return;
+
+        const currentScrollY = window.scrollY;
+        const scrollThreshold = 5; // Umbral para evitar activaciones por scrolls pequeños
+
+        // Ocultar si se está en la parte superior de la página
+        if (currentScrollY < 50) {
+            footer.classList.remove('footer-hidden');
+            this.lastScrollY = currentScrollY;
+            return;
+        }
+
+        // Ocultar al hacer scroll hacia abajo, mostrar al hacer scroll hacia arriba
+        if (Math.abs(currentScrollY - this.lastScrollY) > scrollThreshold) {
+            if (currentScrollY > this.lastScrollY) {
+                footer.classList.add('footer-hidden'); // Scroll hacia abajo -> Ocultar
+            } else {
+                footer.classList.remove('footer-hidden'); // Scroll hacia arriba -> Mostrar
+            }
+        }
+        this.lastScrollY = currentScrollY;
+    }
     // Navegación
     handleSectionSwitch(sectionId) {
-        const protectedSections = ['create-raffle', 'draw', 'settings', 'payment-history', 'admin']; // 'buy-ticket' no está aquí
+        const protectedSections = ['admin']; // 'buy-ticket' no está aquí
         
         // Si la sección no está protegida o no hay PIN configurado, cambiar directamente.
         if (!protectedSections.includes(sectionId) || !this.settings.pin) {
@@ -360,26 +439,23 @@ class RaffleSystem {
         document.getElementById(sectionId).classList.add('active');
         document.querySelector(`[data-section="${sectionId}"]`).classList.add('active');
 
-        // Lógica para el ancho completo del dashboard
-        if (sectionId === 'dashboard') {
-            mainContainer.classList.add('full-width');
-        } else {
-            mainContainer.classList.remove('full-width');
-        }
-
         // Actualizar datos según la sección
         if (sectionId === 'dashboard') {
             this.updateDashboard();
-        } else if (sectionId === 'draw') {
-            this.updateRaffleSelectors();
-        } else if (sectionId === 'payment-history') {
-            this.renderPaymentHistory();
-        } else if (sectionId === 'settings') {
-            this.loadSettingsInterface();
         } else if (sectionId === 'buy-ticket') {
             this.updateRaffleSelectors(); // Reutilizamos para poblar el selector de compra
         } else if (sectionId === 'admin') {
             this.renderAdminPanel();
+            // Al entrar a admin, actualizamos los selectores y cargamos los datos necesarios para las pestañas
+            this.updateRaffleSelectors();
+            this.renderPaymentHistory();
+            this.loadSettingsInterface();
+        }
+
+        // Si el menú hamburguesa está abierto, lo cerramos
+        const header = document.querySelector('.header');
+        if (header.classList.contains('nav-open')) {
+            header.classList.remove('nav-open');
         }
     }
 
@@ -543,14 +619,6 @@ class RaffleSystem {
 
     // Dashboard
     updateDashboard() {
-        const activeRaffles = this.raffles.filter(r => !r.isCompleted).length;
-        const totalParticipants = this.raffles.reduce((sum, r) => sum + r.participants.length, 0);
-        const completedRaffles = this.raffles.filter(r => r.isCompleted).length;
-
-        document.getElementById('active-raffles').textContent = activeRaffles;
-        document.getElementById('total-participants').textContent = totalParticipants;
-        document.getElementById('completed-raffles').textContent = completedRaffles;
-
         this.updateRecentRaffles();
         this.displayLatestWinner();
     }
@@ -614,9 +682,10 @@ class RaffleSystem {
         }
 
         recentRafflesList.innerHTML = recentRaffles.map(raffle => {
-            const percentage = raffle.maxNumbers > 0 ? (raffle.soldNumbers.length / raffle.maxNumbers) * 100 : 0;
-            const percentageClass = percentage >= 80 ? 'high-percentage' : '';
-            const progressClass = percentage >= 80 ? 'progress-high' : '';
+            const soldPercentage = raffle.maxNumbers > 0 ? (raffle.soldNumbers.length / raffle.maxNumbers) * 100 : 0;
+            const remainingPercentage = 100 - soldPercentage;
+            const percentageClass = soldPercentage >= 80 ? 'high-percentage' : '';
+            const progressClass = soldPercentage >= 80 ? 'progress-high' : '';
             // Usar la imagen del primer premio si existe
             const mainPrizeImage = raffle.prizes && raffle.prizes.length > 0 ? raffle.prizes[0].image : null;
             const imageHtml = mainPrizeImage ? `<div class="raffle-item-image" style="background-image: url('${mainPrizeImage}')"></div>` : '';
@@ -629,18 +698,14 @@ class RaffleSystem {
                             <h3>${raffle.name}</h3>
                             <span class="raffle-status ${raffle.isCompleted ? 'completed' : 'active'}">${raffle.isCompleted ? 'Completada' : 'Activa'}</span>
                         </div>
-                        <div class="raffle-card-stats">
-                            <div class="stat-item">
-                                <i class="fas fa-users"></i>
-                                <span>${raffle.participants.length} <small>Participantes</small></span>
-                            </div>
+                        <div class="raffle-card-stats" style="justify-content: center;">
                             <div class="stat-item">
                                 <i class="fas fa-ticket-alt"></i>
-                                <span class="${percentageClass}">${percentage.toFixed(1)}% <small>Vendido</small></span>
+                                <span class="${percentageClass}">${remainingPercentage.toFixed(1)}% <small>Disponible</small></span>
                             </div>
                         </div>
                         <div class="progress-section">
-                            <div class="progress-bar ${progressClass}" style="width: ${percentage.toFixed(1)}%;"></div>
+                            <div class="progress-bar ${progressClass}" style="width: ${soldPercentage.toFixed(1)}%;"></div>
                         </div>
                         <div class="raffle-card-actions">
                             <button class="btn-card-action edit-raffle-btn" title="Editar Rifa">
@@ -767,6 +832,17 @@ class RaffleSystem {
         infoContainer.style.display = 'block';
         buyForm.style.display = soldOut ? 'none' : 'block';
 
+        // Poblar el selector de métodos de pago
+        const paymentMethodSelect = document.getElementById('buy-payment-method');
+        paymentMethodSelect.innerHTML = '<option value="">Selecciona un método de pago</option>';
+        if (this.settings.paymentMethods && this.settings.paymentMethods.length > 0) {
+            this.settings.paymentMethods.forEach(method => {
+                const option = document.createElement('option');
+                option.value = method;
+                option.textContent = method;
+                paymentMethodSelect.appendChild(option);
+            });
+        }
         // Limpiar y recalcular el monto
         document.getElementById('buy-number-quantity').value = '';
         this.calculatePurchaseAmount();
@@ -795,7 +871,7 @@ class RaffleSystem {
             email: document.getElementById('buy-participant-email').value,
             quantity: document.getElementById('buy-number-quantity').value,
             amount: document.getElementById('buy-total-amount').value.replace('$', ''),
-            paymentMethod: 'Por definir en modal' // Se define en el modal de pago
+            paymentMethod: document.getElementById('buy-payment-method').value
         };
 
         this.addParticipant(formFields, true); // El `true` indica que es una compra pública
@@ -951,7 +1027,7 @@ class RaffleSystem {
             email: email.trim(),
             quantity: quantity, // Guardamos la cantidad, los números se asignarán al guardar
             amount: amount,
-            paymentMethod: isPublicPurchase ? 'Pago Móvil' : paymentMethod, // Asumimos Pago Móvil para compras públicas
+            paymentMethod: paymentMethod,
             registeredAt: new Date().toISOString()
         };
 
@@ -968,11 +1044,18 @@ class RaffleSystem {
         const referenceNumber = document.getElementById('payment-reference-input').value.trim();
         const screenshotFile = document.getElementById('payment-screenshot-input').files[0];
 
-        // Si el estado es 'pagado', la referencia es obligatoria
-        if (status === 'paid' && !referenceNumber) {
-            this.showToast('El número de referencia es obligatorio para confirmar un pago.', 'error');
-            this.hideLoading(submitButton);
-            return;
+        // Si el estado es 'pagado', la referencia y el capture son obligatorios
+        if (status === 'paid') {
+            if (!referenceNumber) {
+                this.showToast('El ID de la transferencia (referencia) es obligatorio.', 'error');
+                this.hideLoading(submitButton);
+                return;
+            }
+            if (!screenshotFile) {
+                this.showToast('Debe adjuntar el capture de pantalla para confirmar el pago.', 'error');
+                this.hideLoading(submitButton);
+                return;
+            }
         }
 
         let paymentScreenshot = null;
@@ -1104,7 +1187,7 @@ class RaffleSystem {
                     <button class="btn-toggle-status ${participant.status === 'paid' ? 'pending' : 'paid'}" data-raffle-id="${raffleId}" data-participant-id="${participant._id}" title="Cambiar a ${participant.status === 'paid' ? 'Pendiente' : 'Pagado'}">
                         <i class="fas fa-exchange-alt"></i>
                     </button>
-                    <button class="btn-edit-participant" title="Editar Participante">
+                    <button class="btn-edit-participant" data-raffle-id="${raffleId}" data-participant-id="${participant._id}" title="Editar Participante">
                         <i class="fas fa-edit"></i>
                     </button>
                     <button class="btn-delete-participant" title="Eliminar Participante">
@@ -1379,6 +1462,30 @@ class RaffleSystem {
     }
 
     async performDraw() {
+        // --- SOLUCIÓN: "Pre-cargar" el sonido con un clic del usuario ---
+        // Los navegadores modernos bloquean la reproducción de audio si no es iniciada
+        // directamente por el usuario. Al hacer un play() y pause() inmediato,
+        // "engañamos" al navegador para que nos permita reproducirlo más tarde
+        // después de las operaciones asíncronas.
+        const winnerSound = document.getElementById('winner-sound');
+        if (winnerSound) {
+            winnerSound.play().then(() => winnerSound.pause()).catch(() => {});
+        }
+
+        // --- SOLUCIÓN: Detener y reiniciar el contador al iniciar el sorteo ---
+        if (this.countdownInterval) {
+            clearInterval(this.countdownInterval);
+            this.countdownInterval = null;
+        }
+        const countdownTimerEl = document.getElementById('countdown-timer');
+        if (countdownTimerEl && countdownTimerEl.style.display !== 'none') {
+            countdownTimerEl.querySelector('h4').textContent = '¡Sorteo en progreso!';
+            document.getElementById('countdown-days').textContent = '00';
+            document.getElementById('countdown-hours').textContent = '00';
+            document.getElementById('countdown-minutes').textContent = '00';
+            document.getElementById('countdown-seconds').textContent = '00';
+        }
+
         if (!this.currentRaffle) {
             this.showToast('Selecciona una rifa primero', 'error');
             return;
@@ -1418,35 +1525,51 @@ class RaffleSystem {
         document.getElementById('start-draw').style.display = 'none';
         document.getElementById('draw-animation-container').style.display = 'block';
     
-        // --- Lógica de la animación de la ruleta ---
+        // --- Lógica de la animación de la ruleta (MEJORADA) ---
         const rouletteNumberEl = document.getElementById('roulette-number');
+        const tickSound = document.getElementById('roulette-tick-sound');
         const animationDuration = 4000; // 4 segundos de animación
-        const initialInterval = 50; // Intervalo inicial rápido (50ms)
-        const finalInterval = 500; // Intervalo final lento (500ms)
+        const initialInterval = 40; // Intervalo inicial más rápido
+        const finalInterval = 600; // Intervalo final más lento para mayor suspenso
     
         const runRoulette = () => new Promise(resolve => {
             let currentInterval = initialInterval;
             let elapsedTime = 0;
     
-            const intervalId = setInterval(() => {
-                // Mostrar un número aleatorio de los vendidos
-                const randomIndex = Math.floor(Math.random() * availableNumbers.length);
-                rouletteNumberEl.textContent = availableNumbers[randomIndex];
+            // Obtenemos la lista de participantes válidos para la ruleta
+            const participantsForRoulette = this.currentRaffle.participants.filter(p => p.status === 'paid');
+
+            const runStep = () => {
+                // Mostrar un nombre de participante aleatorio
+                const randomIndex = Math.floor(Math.random() * participantsForRoulette.length);
+                const randomParticipant = participantsForRoulette[randomIndex];
+                rouletteNumberEl.textContent = randomParticipant.name;
+
                 rouletteNumberEl.style.animation = 'none'; // Reset animation
                 void rouletteNumberEl.offsetWidth; // Trigger reflow
                 rouletteNumberEl.style.animation = 'number-pop 0.1s ease-out';
     
+                // Reproducir sonido de tick
+                if (tickSound) {
+                    tickSound.currentTime = 0;
+                    tickSound.play().catch(() => {});
+                }
+    
                 elapsedTime += currentInterval;
     
-                // Aumentar el intervalo para ralentizar la ruleta
+                // Aumentar el intervalo para ralentizar la ruleta usando una curva "ease-out"
+                // Esto hace que se mantenga rápido por más tiempo y se ralentice bruscamente al final.
                 const progress = elapsedTime / animationDuration;
-                currentInterval = initialInterval + (finalInterval - initialInterval) * progress;
+                const easeOutProgress = 1 - Math.pow(1 - progress, 3); // Curva cúbica (más dramática)
+                currentInterval = initialInterval + (finalInterval - initialInterval) * easeOutProgress;
     
                 if (elapsedTime >= animationDuration) {
-                    clearInterval(intervalId);
                     resolve();
+                } else {
+                    setTimeout(runStep, currentInterval);
                 }
-            }, currentInterval);
+            };
+            runStep(); // Iniciar el primer paso
         });
     
         // Ejecutar la animación y luego determinar los ganadores
@@ -1454,6 +1577,11 @@ class RaffleSystem {
     
         // Ocultar la animación
         document.getElementById('draw-animation-container').style.display = 'none';
+        
+        // Detener cualquier sonido de tick que pueda haber quedado en bucle
+        if (tickSound) {
+            tickSound.pause();
+        }
     
         // --- Lógica del sorteo (después de la animación) ---
         for (const prize of prizesToDraw) {
@@ -1749,6 +1877,21 @@ class RaffleSystem {
     openPaymentConfirmModal(amount) {
         const amountUSD = amount;
         const dollarRate = this.getCurrentDollarRate();
+        const paymentMethod = this.pendingParticipant.paymentMethod;
+
+        // Elementos de los detalles de pago
+        const pagoMovilDetails = document.getElementById('pago-movil-details');
+        const binanceDetails = document.getElementById('binance-details');
+
+        // Mostrar/ocultar detalles según el método de pago
+        if (paymentMethod && paymentMethod.toLowerCase().includes('binance')) {
+            pagoMovilDetails.style.display = 'none';
+            binanceDetails.style.display = 'block';
+        } else {
+            // Por defecto, o para cualquier otro método, mostrar Pago Móvil
+            pagoMovilDetails.style.display = 'block';
+            binanceDetails.style.display = 'none';
+        }
 
         const amountUSDText = `$${amountUSD.toFixed(2)}`;
         let amountVESText = 'Tasa no disponible';
@@ -1883,6 +2026,9 @@ class RaffleSystem {
                         <button class="btn-toggle-status ${payment.status === 'paid' ? 'pending' : 'paid'}" data-raffle-id="${payment.raffleId}" data-participant-id="${payment._id}" title="Cambiar a ${payment.status === 'paid' ? 'Pendiente' : 'Pagado'}">
                             <i class="fas fa-exchange-alt"></i>
                         </button>
+                        <button class="btn-edit-participant-history" data-raffle-id="${payment.raffleId}" data-participant-id="${payment._id}" title="Editar Participante">
+                            <i class="fas fa-edit"></i>
+                        </button>
                     </div>
                 </div>
             `;
@@ -2004,8 +2150,19 @@ class RaffleSystem {
     }
 
     // Funcionalidad de Edición de Participante
-    openEditParticipantModal(participantId) {
-        if (!this.currentRaffle) return;
+    async openEditParticipantModal(participantId, raffleId) {
+        // Si no se proporciona un raffleId, o si el currentRaffle no coincide,
+        // necesitamos cargar la información correcta primero.
+        if (!this.currentRaffle || this.currentRaffle._id !== raffleId) {
+            try {
+                const response = await fetch(`${this.apiBaseUrl}/api/raffles/${raffleId}`);
+                if (!response.ok) throw new Error('No se pudo cargar la información de la rifa para editar.');
+                this.currentRaffle = await response.json();
+            } catch (error) {
+                this.showToast(error.message, 'error');
+                return;
+            }
+        }
         // Buscamos al participante por su _id. Usamos `p._id &&` para evitar errores
         // si un participante recién creado en el frontend aún no tiene _id.
         const participant = this.currentRaffle.participants.find(p => p._id && p._id.toString() === participantId);
@@ -2267,24 +2424,14 @@ class RaffleSystem {
     // Indicador de carga en botones
     showLoading(button) {
         if (!button) return;
-        document.getElementById('loading-overlay').classList.add('active');
+        document.getElementById('loading-overlay').classList.add('active'); // Mostrar el overlay de carga
         button.disabled = true;
     }
 
     hideLoading(button) {
         if (!button) return;
-        document.getElementById('loading-overlay').classList.remove('active');
+        document.getElementById('loading-overlay').classList.remove('active'); // Ocultar el overlay de carga
         button.disabled = false;
-    }
-
-    openSupportChat() {
-        // IMPORTANTE: Reemplaza 'TU_NUMERO_AQUI' con tu número de WhatsApp,
-        // incluyendo el código de país, pero sin el signo '+' o '00'.
-        // Ejemplo para Venezuela: 584121234567
-        const phoneNumber = '584125898964'; 
-        const message = encodeURIComponent('Hola, necesito soporte con el Sistema de Rifas.');
-        const whatsappUrl = `https://wa.me/${phoneNumber}?text=${message}`;
-        window.open(whatsappUrl, '_blank');
     }
 
     handleAdminSort(column) {
@@ -2341,9 +2488,9 @@ class RaffleSystem {
                                  <td data-label="Participantes">${raffle.participants.length}</td>
                                  <td data-label="Precio">$${raffle.ticketPrice.toFixed(2)}</td>
                                  <td data-label="Acciones" class="actions">
-                                     <button class="btn-icon" title="Ver Participantes" onclick="raffleApp.goToRaffleParticipants('${raffle._id}')"><i class="fas fa-users"></i></button>
-                                     <button class="btn-icon edit" title="Editar Rifa" onclick="raffleApp.handleProtectedAction(() => raffleApp.openEditModal('${raffle._id}'))"><i class="fas fa-edit"></i></button>
-                                     <button class="btn-icon delete" title="Eliminar Rifa" onclick="raffleApp.handleProtectedAction(() => raffleApp.openDeleteModal('${raffle._id}'))"><i class="fas fa-trash-alt"></i></button>
+                                     <button class="btn-icon view" title="Ver Participantes" data-raffle-id="${raffle._id}" data-action="view"><i class="fas fa-users"></i></button>
+                                     <button class="btn-icon edit" title="Editar Rifa" data-raffle-id="${raffle._id}" data-action="edit"><i class="fas fa-edit"></i></button>
+                                     <button class="btn-icon delete" title="Eliminar Rifa" data-raffle-id="${raffle._id}" data-action="delete"><i class="fas fa-trash-alt"></i></button>
                                  </td>
                              </tr>
                          `;
@@ -2360,6 +2507,25 @@ class RaffleSystem {
             indicator = this.adminSortDirection === 'asc' ? 'fa-sort-up' : 'fa-sort-down';
         }
         return `<th data-sort="${column}">${title} <span class="sort-indicator fas ${indicator}"></span></th>`;
+    }
+
+    switchAdminTab(tabId) {
+        // Ocultar todos los contenidos de las pestañas y desactivar botones
+        document.querySelectorAll('.admin-tab-content').forEach(content => {
+            content.classList.remove('active');
+        });
+        document.querySelectorAll('.admin-tab-btn').forEach(btn => {
+            btn.classList.remove('active');
+        });
+
+        // Mostrar el contenido de la pestaña seleccionada y activar el botón
+        document.getElementById(tabId).classList.add('active');
+        document.querySelector(`.admin-tab-btn[data-tab="${tabId}"]`).classList.add('active');
+
+        // Lógica específica al cambiar de pestaña
+        if (tabId === 'management') {
+            this.renderAdminRafflesList();
+        }
     }
 }
 

@@ -29,7 +29,12 @@ const PORT = process.env.PORT || 3000;
 
 // --- Middlewares ---
 app.use(cors()); // Permite peticiones desde otros orígenes (tu frontend)
-app.use(express.json()); // Permite al servidor entender JSON en el cuerpo de las peticiones
+// Aumentamos el límite del payload para aceptar imágenes en Base64.
+// El límite por defecto es muy bajo (100kb). Lo subimos a 10mb.
+app.use(express.json({ limit: '100mb' }));
+// Hacemos lo mismo para datos codificados en URL, para mayor robustez.
+app.use(express.urlencoded({ limit: '100mb', extended: true }));
+
 
 // --- Conectar a la Base de Datos ---
 connectDB();
@@ -261,8 +266,11 @@ app.post('/api/send-confirmation', async (req, res) => {
 // =================================================================
 // IMPORTANTE: Esta sección debe ir DESPUÉS de todas las rutas de la API para que no interfiera con ellas.
 
-// Sirve los archivos del frontend (HTML, CSS, JS) desde la carpeta raíz del proyecto.
+// Sirve los archivos principales del frontend (HTML, CSS, JS) desde la carpeta raíz del proyecto.
 app.use(express.static(path.join(__dirname, '..')));
+
+// Sirve explícitamente la carpeta 'assets' (imágenes, sonidos, etc.)
+app.use('/assets', express.static(path.join(__dirname, '..', 'assets')));
 
 // Ruta "catch-all" para servir index.html en cualquier otra petición que no sea de la API.
 // Esto es clave para que las SPA (Single Page Applications) funcionen correctamente.

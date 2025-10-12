@@ -3,7 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Rifas De Jesus</title>
+    <title>Gana Con Alan</title>
+    <link rel="icon" type="image/png" href="/assets/logo.png">
     <link rel="stylesheet" href="styles.css">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 </head>
@@ -14,37 +15,12 @@
     <div class="container" id="main-container">
         <!-- Header -->
         <header class="header">
-            <h1><i class="fas fa-ticket-simple"></i> Rifas De Jesus</h1>
-            <nav class="nav">
-                <button class="nav-btn active" data-section="dashboard">
-                    <i class="fas fa-home"></i> Inicio
-                </button>
-                <button class="nav-btn" data-section="create-raffle">
-                    <i class="fas fa-ticket-alt"></i> Crear Rifa
-                </button>
-                <button class="nav-btn" data-section="buy-ticket">
-                    <i class="fas fa-shopping-cart"></i> Comprar Ticket
-                </button>
-                <button class="nav-btn" data-section="draw">
-                    <i class="fas fa-dice"></i> Sorteo
-                </button>
-                <button class="nav-btn" data-section="payment-history">
-                    <i class="fas fa-history"></i> Historial de Pagos
-                </button>
-                <button class="nav-btn" data-section="settings">
-                    <i class="fas fa-cog"></i> Configuración
-                </button>
-                <button class="nav-btn" data-section="admin">
-                    <i class="fas fa-user-shield"></i> Admin
-                </button>
-            </nav>
-        </header>
-
-        <!-- Dashboard Section -->
-        <section id="dashboard" class="section active">
-            <div class="dashboard-grid">
-                <div class="card">
-                    <h3><i class="fas fa-dollar-sign"></i> Tasa del Dólar (VES)</h3>
+            <div class="header-main">
+                <h1>
+                    <img src="/assets/logo.png" alt="Logo de Gana Con Alan" class="header-logo">
+                    <span>Gana Con Alan</span>
+                </h1>
+                <div class="header-dollar-rate">
                     <div class="dollar-price-wrapper">
                         <div class="stat-number" id="dollar-price-display">Cargando...</div>
                         <div id="dollar-price-edit" style="display: none;">
@@ -55,20 +31,28 @@
                         <button id="edit-dollar-btn" class="edit-icon-btn" title="Editar Tasa Manualmente"><i class="fas fa-edit"></i></button>
                     </div>
                 </div>
-                <div class="card">
-                    <h3><i class="fas fa-clipboard-list"></i> Rifas Activas</h3>
-                    <div class="stat-number" id="active-raffles">0</div>
-                </div>
-                <div class="card">
-                    <h3><i class="fas fa-user-friends"></i> Total Participantes</h3>
-                    <div class="stat-number" id="total-participants">0</div>
-                </div>
-                <div class="card">
-                    <h3><i class="fas fa-award"></i> Rifas Completadas</h3>
-                    <div class="stat-number" id="completed-raffles">0</div>
-                </div>
+                <!-- Botón de Menú Hamburguesa (para móvil) -->
+                <button class="hamburger-menu" aria-label="Abrir menú" aria-expanded="false">
+                    <span class="hamburger-box">
+                        <span class="hamburger-inner"></span>
+                    </span>
+                </button>
+                <nav class="nav">
+                    <button class="nav-btn active" data-section="dashboard">
+                        <i class="fas fa-home"></i> Inicio
+                    </button>
+                    <button class="nav-btn" data-section="buy-ticket">
+                        <i class="fas fa-shopping-cart"></i> Comprar Ticket
+                    </button>
+                    <button class="nav-btn" data-section="admin">
+                        <i class="fas fa-user-shield"></i> Admin
+                    </button>
+                </nav>
             </div>
-            
+        </header>
+
+        <!-- Dashboard Section -->
+        <section id="dashboard" class="section active">
             <!-- Contenedor para el anuncio del último ganador -->
             <div id="latest-winner-announcement"></div>
 
@@ -77,51 +61,6 @@
                 <div id="recent-raffles-list" class="raffles-list">
                     <p class="no-data">No hay rifas creadas aún</p>
                 </div>
-            </div>
-        </section>
-
-        <!-- Create Raffle Section -->
-        <section id="create-raffle" class="section">
-            <div class="form-container">
-                <h2><i class="fas fa-plus"></i> Crear Nueva Rifa</h2>
-                <form id="raffle-form" class="form">
-                    <div class="form-group">
-                        <label for="raffle-name">Nombre de la Rifa</label>
-                        <input type="text" id="raffle-name" required placeholder="Ej: Rifa de Navidad">
-                    </div>
-                    
-                    <div class="form-group">
-                        <label>Premios de la Rifa</label>
-                        <div id="prizes-container" class="prizes-container">
-                            <!-- Los premios se agregarán aquí dinámicamente -->
-                        </div>
-                        <button type="button" id="add-prize-btn" class="btn btn-secondary">
-                            <i class="fas fa-plus"></i> Agregar Premio
-                        </button>
-                        <p class="description">Define uno o más premios. El primer premio se considerará el principal.</p>
-                    </div>
-                    
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label for="ticket-price">Precio por Número</label>
-                            <input type="number" id="ticket-price" min="0" step="0.01" placeholder="0.00">
-                        </div>
-                        
-                        <div class="form-group">
-                            <label for="max-numbers">Números Disponibles</label>
-                            <input type="number" id="max-numbers" min="1" max="10000" placeholder="100">
-                        </div>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="draw-date">Fecha del Sorteo</label>
-                        <input type="datetime-local" id="draw-date">
-                    </div>
-                    
-                    <button type="submit" class="btn btn-primary">
-                        <i class="fas fa-save"></i> Crear Rifa
-                    </button>
-                </form>
             </div>
         </section>
 
@@ -168,6 +107,14 @@
                         </div>
                     </div>
                     
+                    <!-- Nuevo campo para Método de Pago -->
+                    <div class="form-group">
+                        <label for="buy-payment-method">Método de Pago</label>
+                        <select id="buy-payment-method" required>
+                            <option value="">Selecciona un método de pago</option>
+                        </select>
+                    </div>
+
                     <!-- Términos y Condiciones -->
                     <div class="form-group terms-group">
                         <input type="checkbox" id="terms-checkbox">
@@ -184,172 +131,246 @@
         <!-- Participants Section -->
         <section id="participants" class="section"></section>
 
-        <!-- Draw Section -->
-        <section id="draw" class="section">
-            <div class="draw-container">
-                <h2><i class="fas fa-dice"></i> Realizar Sorteo</h2>
-                
-                <div class="draw-selector">
-                    <label for="draw-raffle-select">Seleccionar Rifa para Sorteo:</label>
-                    <select id="draw-raffle-select">
-                        <option value="">Selecciona una rifa</option>
-                    </select>
-                </div>
-                
-                <div id="draw-content" class="draw-content">
-                    <p class="no-data">Selecciona una rifa para realizar el sorteo</p>
-                </div>
-                
-                <div id="draw-interface" class="draw-interface" style="display: none;">
-                    <div class="raffle-info">
-                        <h3 id="draw-raffle-name"></h3> 
-                        <p id="draw-raffle-description"></p>
-                        <div class="raffle-stats">
-                            <span>Participantes: <strong id="draw-participant-count">0</strong></span>
-                            <span>Números vendidos: <strong id="draw-sold-numbers">0</strong></span>
-                        </div>
-                        <div id="countdown-timer" style="display: none;">
-                            <h4>Tiempo restante para el sorteo</h4>
-                            <div class="countdown-blocks">
-                                <div class="countdown-block"><span id="countdown-days">00</span><small>Días</small></div>
-                                <div class="countdown-separator">:</div>
-                                <div class="countdown-block"><span id="countdown-hours">00</span><small>Horas</small></div>
-                                <div class="countdown-separator">:</div>
-                                <div class="countdown-block"><span id="countdown-minutes">00</span><small>Minutos</small></div>
-                                <div class="countdown-separator">:</div>
-                                <div class="countdown-block"><span id="countdown-seconds">00</span><small>Segundos</small></div>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div class="draw-controls">
-                        <button id="start-draw" class="btn btn-primary btn-large">
-                            <i class="fas fa-play"></i> Iniciar Sorteo
-                        </button>
-                        <button id="reset-raffle-btn" class="btn btn-secondary" style="display: none;">
-                            <i class="fas fa-sync-alt"></i> Reiniciar Rifa
-                        </button>
-                    </div>
-                    
-                    <!-- Contenedor para la animación de la ruleta -->
-                    <div id="draw-animation-container" class="draw-animation-container" style="display: none;">
-                        <div class="roulette">
-                            <div id="roulette-number" class="roulette-number">00</div>
-                        </div>
-                        <p>¡Buscando al ganador!</p>
-                    </div>
-
-                    <div id="draw-result" class="draw-result" style="display: none;">
-                        <div class="winner-announcement">
-                            <h3>🏆 Ganadores de la Rifa 🏆</h3>
-                            <div id="winners-list" class="winners-list"></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- Payment History Section -->
-        <section id="payment-history" class="section">
-            <div class="payment-history-container">
-                <h2><i class="fas fa-history"></i> Historial de Pagos</h2>
-                
-                <div class="history-filters">
-                    <div class="participant-search-container">
-                        <i class="fas fa-search"></i>
-                        <input type="text" id="history-search" placeholder="Buscar por nombre, rifa o referencia...">
-                    </div>
-                    <select id="history-status-filter">
-                        <option value="all">Todos los estados</option>
-                        <option value="paid">Pagado</option>
-                        <option value="pending">Pendiente</option>
-                    </select>
-                </div>
-                <div id="payment-history-list"></div>
-            </div>
-        </section>
-
-        <!-- Settings Section -->
-        <section id="settings" class="section">
-            <div class="settings-container">
-                <h2><i class="fas fa-cog"></i> Configuración de Apariencia</h2>
-
-                <div class="form-container">
-                    <div class="form-group">
-                        <label for="primary-color-picker">Color Principal</label>
-                        <p class="description">Elige el color principal para la interfaz. Esto afectará los botones, gradientes y otros elementos destacados.</p>
-                        <div class="color-picker-wrapper">
-                            <input type="color" id="primary-color-picker" value="#8B5CF6">
-                            <span id="color-value-display">#8B5CF6</span>
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <label>Colores Predefinidos</label>
-                        <div class="color-presets">
-                            <button class="color-preset" data-color="#8B5CF6" style="background-color: #8B5CF6;"></button> <!-- Púrpura -->
-                            <button class="color-preset" data-color="#3B82F6" style="background-color: #3B82F6;"></button> <!-- Azul -->
-                            <button class="color-preset" data-color="#10B981" style="background-color: #10B981;"></button> <!-- Verde -->
-                            <button class="color-preset" data-color="#F59E0B" style="background-color: #F59E0B;"></button> <!-- Naranja -->
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <label>Métodos de Pago</label>
-                        <p class="description">Define los métodos de pago que aceptarás. Estos aparecerán en el formulario de participantes.</p>
-                        <div id="payment-methods-container" class="prizes-container">
-                            <!-- Los métodos de pago se agregarán aquí dinámicamente -->
-                        </div>
-                        <button type="button" id="add-payment-method-btn" class="btn btn-secondary">
-                            <i class="fas fa-plus"></i> Agregar Método
-                        </button>
-                        <div class="form-group" style="margin-top: 15px;">
-                            <button id="save-payment-methods-btn" class="btn btn-success"><i class="fas fa-save"></i> Guardar Métodos de Pago</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
         <!-- Admin Section -->
         <section id="admin" class="section">
             <div class="admin-container">
                 <h2><i class="fas fa-user-shield"></i> Panel de Administración</h2>
 
-                <div class="admin-section">
-                    <h3><i class="fas fa-ticket-alt"></i> Gestión de Rifas</h3>
-                    <div id="admin-raffles-list" class="table-responsive">
-                        <!-- La tabla de rifas se generará aquí -->
+                <!-- Admin Tabs Navigation -->
+                <div class="admin-tabs">
+                    <button class="admin-tab-btn active" data-tab="management"><i class="fas fa-tasks"></i> Gestión</button>
+                    <button class="admin-tab-btn" data-tab="create-raffle"><i class="fas fa-plus"></i> Crear Rifa</button>
+                    <button class="admin-tab-btn" data-tab="draw"><i class="fas fa-dice"></i> Sorteo</button>
+                    <button class="admin-tab-btn" data-tab="payment-history"><i class="fas fa-history"></i> Historial</button>
+                    <button class="admin-tab-btn" data-tab="settings"><i class="fas fa-cog"></i> Configuración</button>
+                </div>
+
+                <!-- Admin Tabs Content -->
+                <div id="management" class="admin-tab-content active">
+                    <div class="admin-section">
+                        <h3><i class="fas fa-ticket-alt"></i> Gestión de Rifas</h3>
+                        <div id="admin-raffles-list" class="table-responsive">
+                            <!-- La tabla de rifas se generará aquí -->
+                        </div>
+                    </div>
+    
+                    <div class="admin-section">
+                        <h3><i class="fas fa-users"></i> Gestión de Participantes</h3>
+                        <div class="participants-container">
+                            <div class="raffle-selector">
+                                <label for="select-raffle">Seleccionar Rifa:</label>
+                                <select id="select-raffle">
+                                    <option value="">Selecciona una rifa</option>
+                                </select>
+                                <button id="export-pdf-btn" class="btn btn-secondary" style="display: none;">
+                                    <i class="fas fa-file-pdf"></i> Exportar a PDF
+                                </button>
+                            </div>
+                            
+                            <div id="participant-search-container" class="participant-search-container" style="display: none;">
+                                <i class="fas fa-search"></i>
+                                <input type="text" id="participant-search" placeholder="Buscar por nombre o número...">
+                            </div>
+            
+                            <div id="participants-content" class="participants-content">
+                                <p class="no-data">Selecciona una rifa para ver los participantes</p>
+                            </div>
+                            
+                            <!-- Contenedor para el mensaje de rifa completa -->
+                            <div id="raffle-full-message" style="display: none;"></div>
+                        </div>
                     </div>
                 </div>
 
-                <div class="admin-section">
-                    <h3><i class="fas fa-users"></i> Gestión de Participantes</h3>
-                    <div class="participants-container">
-                        <div class="raffle-selector">
-                            <label for="select-raffle">Seleccionar Rifa:</label>
-                            <select id="select-raffle">
+                <div id="create-raffle" class="admin-tab-content">
+                    <div class="form-container">
+                        <h3><i class="fas fa-plus"></i> Crear Nueva Rifa</h3>
+                        <form id="raffle-form" class="form">
+                            <div class="form-group">
+                                <label for="raffle-name">Nombre de la Rifa</label>
+                                <input type="text" id="raffle-name" required placeholder="Ej: Rifa de Navidad">
+                            </div>
+                            
+                            <div class="form-group">
+                                <label>Premios de la Rifa</label>
+                                <div id="prizes-container" class="prizes-container">
+                                    <!-- Los premios se agregarán aquí dinámicamente -->
+                                </div>
+                                <button type="button" id="add-prize-btn" class="btn btn-secondary">
+                                    <i class="fas fa-plus"></i> Agregar Premio
+                                </button>
+                                <p class="description">Define uno o más premios. El primer premio se considerará el principal.</p>
+                            </div>
+                            
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="ticket-price">Precio por Número</label>
+                                    <input type="number" id="ticket-price" min="0" step="0.01" placeholder="0.00">
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label for="max-numbers">Números Disponibles</label>
+                                    <input type="number" id="max-numbers" min="1" max="10000" placeholder="100">
+                                </div>
+                            </div>
+                            
+                            <div class="form-group">
+                                <label for="draw-date">Fecha del Sorteo</label>
+                                <input type="datetime-local" id="draw-date">
+                            </div>
+                            
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save"></i> Crear Rifa
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <div id="draw" class="admin-tab-content">
+                    <div class="draw-container">
+                        <h3><i class="fas fa-dice"></i> Realizar Sorteo</h3>
+                        
+                        <div class="draw-selector">
+                            <label for="draw-raffle-select">Seleccionar Rifa para Sorteo:</label>
+                            <select id="draw-raffle-select">
                                 <option value="">Selecciona una rifa</option>
                             </select>
-                            <button id="export-pdf-btn" class="btn btn-secondary" style="display: none;">
-                                <i class="fas fa-file-pdf"></i> Exportar a PDF
-                            </button>
                         </div>
                         
-                        <div id="participant-search-container" class="participant-search-container" style="display: none;">
-                            <i class="fas fa-search"></i>
-                            <input type="text" id="participant-search" placeholder="Buscar por nombre o número...">
+                        <div id="draw-content" class="draw-content">
+                            <p class="no-data">Selecciona una rifa para realizar el sorteo</p>
                         </div>
+                        
+                        <div id="draw-interface" class="draw-interface" style="display: none;">
+                            <div class="raffle-info">
+                                <h3 id="draw-raffle-name"></h3> 
+                                <p id="draw-raffle-description"></p>
+                                <div class="raffle-stats">
+                                    <span>Participantes: <strong id="draw-participant-count">0</strong></span>
+                                    <span>Números vendidos: <strong id="draw-sold-numbers">0</strong></span>
+                                </div>
+                                <div id="countdown-timer" style="display: none;">
+                                    <h4>Tiempo restante para el sorteo</h4>
+                                    <div class="countdown-blocks">
+                                        <div class="countdown-block"><span id="countdown-days">00</span><small>Días</small></div>
+                                        <div class="countdown-separator">:</div>
+                                        <div class="countdown-block"><span id="countdown-hours">00</span><small>Horas</small></div>
+                                        <div class="countdown-separator">:</div>
+                                        <div class="countdown-block"><span id="countdown-minutes">00</span><small>Minutos</small></div>
+                                        <div class="countdown-separator">:</div>
+                                        <div class="countdown-block"><span id="countdown-seconds">00</span><small>Segundos</small></div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="draw-controls">
+                                <button id="start-draw" class="btn btn-primary btn-large">
+                                    <i class="fas fa-play"></i> Iniciar Sorteo
+                                </button>
+                                <button id="reset-raffle-btn" class="btn btn-secondary" style="display: none;">
+                                    <i class="fas fa-sync-alt"></i> Reiniciar Rifa
+                                </button>
+                            </div>
+                            
+                            <!-- Contenedor para la animación de la ruleta -->
+                            <div id="draw-animation-container" class="draw-animation-container" style="display: none;">
+                                <div class="roulette">
+                                    <div id="roulette-number" class="roulette-number">00</div>
+                                </div>
+                                <p>¡Buscando al ganador!</p>
+                            </div>
         
-                        <div id="participants-content" class="participants-content">
-                            <p class="no-data">Selecciona una rifa para ver los participantes</p>
+                            <div id="draw-result" class="draw-result" style="display: none;">
+                                <div class="winner-announcement">
+                                    <h3>🏆 Ganadores de la Rifa 🏆</h3>
+                                    <div id="winners-list" class="winners-list"></div>
+                                </div>
+                            </div>
                         </div>
+                    </div>
+                </div>
+
+                <div id="payment-history" class="admin-tab-content">
+                    <div class="payment-history-container">
+                        <h3><i class="fas fa-history"></i> Historial de Pagos</h3>
                         
-                        <!-- Contenedor para el mensaje de rifa completa -->
-                        <div id="raffle-full-message" style="display: none;"></div>
+                        <div class="history-filters">
+                            <div class="participant-search-container">
+                                <i class="fas fa-search"></i>
+                                <input type="text" id="history-search" placeholder="Buscar por nombre, rifa o referencia...">
+                            </div>
+                            <select id="history-status-filter">
+                                <option value="all">Todos los estados</option>
+                                <option value="paid">Pagado</option>
+                                <option value="pending">Pendiente</option>
+                            </select>
+                        </div>
+                        <div id="payment-history-list"></div>
+                    </div>
+                </div>
+
+                <div id="settings" class="admin-tab-content">
+                    <div class="settings-container">
+                        <h3><i class="fas fa-cog"></i> Configuración</h3>
+        
+                        <div class="form-container">
+                            <div class="form-group">
+                                <label for="primary-color-picker">Color Principal</label>
+                                <p class="description">Elige el color principal para la interfaz. Esto afectará los botones, gradientes y otros elementos destacados.</p>
+                                <div class="color-picker-wrapper">
+                                    <input type="color" id="primary-color-picker" value="#8B5CF6">
+                                    <span id="color-value-display">#8B5CF6</span>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Colores Predefinidos</label>
+                                <div class="color-presets">
+                                    <button class="color-preset" data-color="#8B5CF6" style="background-color: #8B5CF6;"></button> <!-- Púrpura -->
+                                    <button class="color-preset" data-color="#3B82F6" style="background-color: #3B82F6;"></button> <!-- Azul -->
+                                    <button class="color-preset" data-color="#10B981" style="background-color: #10B981;"></button> <!-- Verde -->
+                                    <button class="color-preset" data-color="#F59E0B" style="background-color: #F59E0B;"></button> <!-- Naranja -->
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label>Métodos de Pago</label>
+                                <p class="description">Define los métodos de pago que aceptarás. Estos aparecerán en el formulario de participantes.</p>
+                                <div id="payment-methods-container" class="prizes-container">
+                                    <!-- Los métodos de pago se agregarán aquí dinámicamente -->
+                                </div>
+                                <button type="button" id="add-payment-method-btn" class="btn btn-secondary">
+                                    <i class="fas fa-plus"></i> Agregar Método
+                                </button>
+                                <div class="form-group" style="margin-top: 15px;">
+                                    <button id="save-payment-methods-btn" class="btn btn-success"><i class="fas fa-save"></i> Guardar Métodos de Pago</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
         </section>
     </div>
+    
+    <!-- Footer -->
+    <footer class="site-footer">
+        <div class="footer-content">
+            <div class="social-links">
+                <a href="https://github.com/Gleiberman" target="_blank" class="social-link" title="Ver mi perfil de GitHub">
+                    <i class="fab fa-github"></i>
+                </a>
+                <a href="https://www.linkedin.com/in/gleiberman-angulo-43261423b/" target="_blank" class="social-link" title="Ver mi perfil de LinkedIn">
+                    <i class="fab fa-linkedin"></i>
+                </a>
+                <a href="https://www.instagram.com/tu-usuario-instagram" target="_blank" class="social-link" title="Sígueme en Instagram">
+                    <i class="fab fa-instagram"></i>
+                </a>
+            </div>
+            <div class="footer-brand">
+                
+                <p>&copy; 2025 Gana Con Alan. Desarrollado con ❤️ por Gleiby Barreto.</p>
+            </div>
+        </div>
+    </footer>
 
     <!-- Edit Raffle Modal -->
     <div id="modal-overlay" class="modal-overlay"></div>
@@ -466,7 +487,8 @@
         <div class="modal-body">
             <p>Para completar el registro, por favor realiza el pago utilizando los siguientes datos. Luego, ingresa el número de referencia.</p>
             <div class="payment-details">
-                <div class="payment-info-text">
+                <!-- Detalles para Pago Móvil (por defecto) -->
+                <div class="payment-info-text" id="pago-movil-details">
                     <div class="payment-info-item">
                         <i class="fas fa-university"></i>
                         <span><strong>Banco:</strong> Banco De Venezuela</span>
@@ -474,22 +496,36 @@
                     <div class="payment-info-item">
                         <div class="payment-info-main">
                             <i class="fas fa-id-card"></i>
-                            <span><strong>Cédula:</strong> <span id="payment-id-number">29701286</span></span>
+                            <span><strong>Cédula:</strong> <span id="pago-movil-id-number">29701286</span></span>
                         </div>
-                        <button type="button" id="copy-payment-id-btn" class="btn-copy" title="Copiar cédula">
+                        <button type="button" id="copy-pago-movil-id-btn" class="btn-copy" title="Copiar cédula">
                             <i class="far fa-copy"></i>
                         </button>
                     </div>
                     <div class="payment-info-item">
                         <div class="payment-info-main">
                             <i class="fas fa-mobile-alt"></i>
-                            <span><strong>Pago Móvil:</strong> <span id="payment-phone-number">04125898964</span></span>
+                            <span><strong>Pago Móvil:</strong> <span id="pago-movil-phone-number">04125898964</span></span>
                         </div>
-                        <button type="button" id="copy-payment-phone-btn" class="btn-copy" title="Copiar número">
+                        <button type="button" id="copy-pago-movil-phone-btn" class="btn-copy" title="Copiar número">
                             <i class="far fa-copy"></i>
                         </button>
                     </div>
                 </div>
+                <!-- Detalles para Binance (oculto por defecto) -->
+                <div class="payment-info-text" id="binance-details" style="display: none;">
+                    <div class="payment-info-item">
+                        <div class="payment-info-main">
+                            <i class="fas fa-qrcode"></i>
+                            <span><strong>Binance Pay ID:</strong> <span id="binance-pay-id">203584987</span></span>
+                        </div>
+                        <button type="button" id="copy-binance-id-btn" class="btn-copy" title="Copiar Binance ID">
+                            <i class="far fa-copy"></i>
+                        </button>
+                    </div>
+                    <p class="description" style="font-size: 0.85rem; margin-top: 10px;">Realiza el pago a este ID y luego adjunta el capture y el ID de la transacción.</p>
+                </div>
+
                 <div class="payment-amount">
                     <strong>Monto a Pagar:</strong>
                     <span id="payment-modal-amount-usd"></span> | <span id="payment-modal-amount-ves"></span>
@@ -577,11 +613,10 @@
         <p>Procesando...</p>
     </div>
 
-    <!-- Botón de Soporte Flotante -->
-    <button id="support-btn" class="support-fab" title="Soporte por WhatsApp">
+    <!-- Botón Flotante de WhatsApp -->
+    <a href="https://wa.me/584125898964?text=Hola,%20necesito%20soporte%20con%20el%20Sistema%20de%20Rifas." target="_blank" class="whatsapp-fab" title="Soporte por WhatsApp">
         <i class="fab fa-whatsapp"></i>
-    </button>
-
+    </a>
     <!-- Sonido de celebración para el ganador -->
     <audio id="winner-sound" preload="auto">
         <source src="assets/sounds/winner.ogg" type="audio/ogg">
@@ -592,6 +627,12 @@
     <audio id="click-sound" preload="auto">
         <source src="assets/sounds/click.ogg" type="audio/ogg">
         <source src="assets/sounds/click.mp3" type="audio/mpeg">
+    </audio>
+
+    <!-- Sonido para la animación de la ruleta -->
+    <audio id="roulette-tick-sound" preload="auto">
+        <source src="assets/sounds/tick.ogg" type="audio/ogg">
+        <source src="assets/sounds/tick.mp3" type="audio/mpeg">
     </audio>
 
     <!-- PDF Generation Libraries -->
