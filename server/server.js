@@ -14,10 +14,10 @@ if (!process.env.MONGODB_URI) {
 }
 
 const express = require('express');
-const nodemailer = require('nodemailer');
 const fetch = require('node-fetch'); // Importamos node-fetch para usar fetch en el backend
 const cors = require('cors');
 const connectDB = require('./database'); // Importamos la función de conexión
+const { Resend } = require('resend'); // Importamos Resend
 const Raffle = require('../Raffle.js'); // Corregimos la ruta para apuntar a la raíz del proyecto
 const Participant = require('./models/Participant'); // Importamos el nuevo modelo
 
@@ -39,51 +39,15 @@ app.use(express.urlencoded({ limit: '100mb', extended: true }));
 // --- Conectar a la Base de Datos ---
 connectDB();
 
-// --- Configuración de Nodemailer ---
-// Creamos un "transportador" que sabe cómo enviar correos a través de Gmail
-// Se utiliza una configuración explícita (host, port, secure) en lugar de solo `service: 'gmail'`
-// para mejorar la compatibilidad y evitar problemas de "Connection timeout" en entornos de servidor como Render.
-const transporter = nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 587, // Cambiamos al puerto 587, que es el puerto estándar para SMTP con STARTTLS.
-    secure: false, // `secure: false` es necesario para el puerto 587, ya que la conexión se inicia sin cifrar y luego se actualiza a TLS.
-    auth: {
-        user: process.env.EMAIL_USER, // Tu correo desde el archivo .env
-        pass: process.env.EMAIL_PASS, // Tu contraseña de aplicación desde .env
-    },
-    // Opciones adicionales para mejorar la resiliencia en entornos de nube
-    pool: true, // Habilita el uso de un pool de conexiones para reutilizarlas, mejorando el rendimiento.
-    maxConnections: 3, // Limita el número de conexiones simultáneas para no sobrecargar el servicio.
-    socketTimeout: 30000, // Tiempo de espera para la inactividad del socket (30 segundos).
-    connectionTimeout: 15000, // Tiempo de espera para establecer la conexión (15 segundos).
-    greetingTimeout: 10000, // Tiempo de espera para el saludo del servidor SMTP (10 segundos).
-    tls: {
-        rejectUnauthorized: false // Necesario en algunos entornos de servidor para evitar errores de certificado
-    },
-});
+// --- Configuración de Resend ---
+// Inicializamos Resend con la API Key de las variables de entorno.
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 // Polyfill para fetch si no está disponible globalmente en Node.js < 18
 // Esto asegura que `fetch` funcione en el backend.
 if (typeof globalThis.fetch === 'undefined') {
     globalThis.fetch = require('node-fetch');
 }
-
-// =================================================================
-// RUTA DE VERIFICACIÓN DE NODEMAILER (PARA DEBUGGING EN RENDER)
-// =================================================================
-// Esta ruta nos permite probar si Nodemailer puede conectarse a Gmail.
-// Para usarla, sube el código a Render y luego visita https://tu-dominio.onrender.com/api/check-email
-app.get('/api/check-email', async (req, res) => {
-    try {
-        // Intenta verificar la conexión y la autenticación con el servidor SMTP de Gmail
-        await transporter.verify();
-        res.status(200).json({ success: true, message: 'Conexión con Gmail verificada exitosamente. Nodemailer está listo para enviar correos.' });
-    } catch (error) {
-        console.error('Error en la verificación de Nodemailer:', error);
-        // Devolvemos el error completo para poder diagnosticarlo
-        res.status(500).json({ success: false, message: 'Fallo en la verificación de Nodemailer.', error: error });
-    }
-});
 
 // --- Rutas de la API ---
 
@@ -260,33 +224,34 @@ app.post('/api/send-confirmation', async (req, res) => {
         return res.status(400).json({ message: 'Faltan datos para enviar el correo.' });
     }
 
-    // Opciones del correo
-    const mailOptions = {
-        from: `"Sistema de Rifas" <${process.env.EMAIL_USER}>`,
-        to: to_email,
-        subject: `Confirmación de tu participación en la rifa "${raffle_name}"`,
-        html: `
-            <p>¡Hola, ${participant_name}!</p>
-            <p>Gracias por participar en la rifa <b>"${raffle_name}"</b>.</p>
-            <p>Tus números de la suerte son:</p>
-            <ul>
-                ${numbers_list_html}
-            </ul>
-            <p>¡Mucha suerte! 🍀</p>
-        `,
-    };
-
     try {
-        // Intentamos enviar el correo
-        await transporter.sendMail(mailOptions);
+        // Usamos Resend para enviar el correo.
+        const { data, error } = await resend.emails.send({
+            // Usamos el dominio de prueba de Resend. Si verificas tu propio dominio, puedes cambiarlo.
+            from: 'Gana Con Alan <onboarding@resend.dev>',
+            to: [to_email],
+            subject: `Confirmación de tu participación en la rifa "${raffle_name}"`,
+            html: `
+                <p>¡Hola, ${participant_name}!</p>
+                <p>Gracias por participar en la rifa <b>"${raffle_name}"</b>.</p>
+                <p>Tus números de la suerte son:</p>
+                <ul>
+                    ${numbers_list_html}
+                </ul>
+                <p>¡Mucha suerte! 🍀</p>
+            `,
+        });
+
+        if (error) {
+            // Si la API de Resend devuelve un error, lo lanzamos para que lo capture el catch.
+            throw error;
+        }
+
         console.log(`Correo de confirmación enviado a: ${to_email}`);
         res.status(200).json({ message: 'Correo enviado exitosamente.' });
     } catch (error) {
         console.error('Error al enviar el correo:', error);
-        // Devolvemos un mensaje de error más específico al frontend.
-        // Esto nos ayudará a diagnosticar si el problema es de autenticación, etc.
-        const errorMessage = error.response || error.message || 'Error desconocido al enviar correo.';
-        res.status(500).json({ message: `Fallo al enviar el correo: ${errorMessage}` });
+        res.status(500).json({ message: `Fallo al enviar el correo: ${error.message}` });
     }
 });
 
