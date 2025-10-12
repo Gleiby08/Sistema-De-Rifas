@@ -68,6 +68,23 @@ if (typeof globalThis.fetch === 'undefined') {
     globalThis.fetch = require('node-fetch');
 }
 
+// =================================================================
+// RUTA DE VERIFICACIÓN DE NODEMAILER (PARA DEBUGGING EN RENDER)
+// =================================================================
+// Esta ruta nos permite probar si Nodemailer puede conectarse a Gmail.
+// Para usarla, sube el código a Render y luego visita https://tu-dominio.onrender.com/api/check-email
+app.get('/api/check-email', async (req, res) => {
+    try {
+        // Intenta verificar la conexión y la autenticación con el servidor SMTP de Gmail
+        await transporter.verify();
+        res.status(200).json({ success: true, message: 'Conexión con Gmail verificada exitosamente. Nodemailer está listo para enviar correos.' });
+    } catch (error) {
+        console.error('Error en la verificación de Nodemailer:', error);
+        // Devolvemos el error completo para poder diagnosticarlo
+        res.status(500).json({ success: false, message: 'Fallo en la verificación de Nodemailer.', error: error });
+    }
+});
+
 // --- Rutas de la API ---
 
 // =================================================================
