@@ -247,8 +247,14 @@ app.post('/api/send-confirmation', async (req, res) => {
         res.status(200).json({ message: 'Correo enviado exitosamente.' });
     } catch (error) {
         console.error('Error al enviar el correo:', error);
-        // Devolvemos un mensaje de error específico.
-        res.status(500).json({ message: `Fallo al enviar el correo: ${error.message}` });
+        // Mejora en el manejo de errores: Si SendGrid devuelve un cuerpo de error, lo mostramos.
+        if (error.response) {
+            console.error('Cuerpo del error de SendGrid:', error.response.body);
+        }
+        // Obtenemos el mensaje de error detallado de SendGrid si está disponible.
+        const errorMessage = error.response ? error.response.body.errors[0].message : error.message;
+        // Enviamos UNA SOLA respuesta con el mensaje de error detallado.
+        res.status(500).json({ message: `Fallo al enviar el correo: ${errorMessage}` });
     }
 });
 
